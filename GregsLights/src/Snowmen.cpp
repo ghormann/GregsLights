@@ -1440,55 +1440,90 @@ void Snowmen::fadeSnow()
 }
 
 /*
- * Cannon on a splash grid (2" lights), laid out for the left side and
- * mirrored on the right. The barrel points at the spot where the ball can
- * cross into the sky with every light lit (see ballFlight), so the ball
- * comes straight out of it. Breech at (7,38), muzzle at (17,21).
+ * Mortar on a splash grid (2" lights), laid out for the left side and
+ * mirrored on the right. A short, wide barrel that flares out to an open
+ * mouth, sitting in a square wooden bed. It's kept squat with no round
+ * parts at the base so it can't be mistaken for anything rude on the real
+ * lights. The barrel points at the spot where the ball can cross into the
+ * sky with every light lit (see ballFlight), so the ball comes straight
+ * out of it. Mouth at (15,27).
  */
 void Snowmen::drawCannon(int pos, int dropY, int recoil, int flash)
 {
     static RGBColor *brass = new RGBColor(80, 50, 5);
-    static RGBColor *brassBright = new RGBColor(100, 80, 25);
-    static RGBColor *band = new RGBColor(35, 18, 0);
-    static RGBColor *wood = new RGBColor(50, 20, 3);
-    static RGBColor *spoke = new RGBColor(90, 55, 15);
+    static RGBColor *brassBright = new RGBColor(100, 85, 30);
+    static RGBColor *wood = new RGBColor(80, 5, 5);
+    static RGBColor *woodTop = new RGBColor(100, 25, 10);
     static RGBColor *flashOuter = new RGBColor(100, 40, 0);
     GenericGrid *g = splash[pos];
-    auto X = [&](double x) { int v = (int)round(x - recoil); return pos == SNOWMAN_LEFT ? v : SPLASH_GRID_WIDTH - 1 - v; };
-    auto Y = [&](double y) { return (int)round(y + dropY); };
-    const double bx = 7, by = 38, mx = 17, my = 21;
+    const double bx = 8, by = 41, mx = 15, my = 27;          // Base and mouth centers
     const double len = hypot(mx - bx, my - by);
-    const double px = (my - by) / len, py = -(mx - bx) / len;   // Across the barrel
+    const double ax = (mx - bx) / len, ay = (my - by) / len;  // Along the barrel
+    const double px = -ay, py = ax;                           // Across it
 
-    // Trail resting on the ground
-    g->plotLineWidth(X(8), Y(41), X(1), Y(47), 4, wood);
-
-    // Barrel with two bands, breech knob and a bright muzzle ring
-    g->plotLineWidth(X(bx), Y(by), X(mx), Y(my), 7, brass);
-    for (double t : {0.3, 0.65})
+    // Fills the convex shape pts (left side layout) on the grid, clipped
+    auto fill = [&](std::vector<std::pair<double, double>> pts, RGBColor *color)
     {
-        double cx = bx + (mx - bx) * t, cy = by + (my - by) * t;
-        g->plotLineWidth(X(cx - 3.5*px), Y(cy - 3.5*py), X(cx + 3.5*px), Y(cy + 3.5*py), 1, band);
-    }
-    g->drawCircle(X(bx - 1), Y(by + 2), 2.5, brass);
-    g->drawCircle(X(mx), Y(my), 4, brassBright);
-    g->drawCircle(X(mx + 0.5), Y(my - 1), 2, band);
-
-    // Wheel in front of the barrel
-    g->drawCircle(X(8), Y(41), 6, wood);
-    for (int k = 0; k < 4; k++)
+        int n = pts.size();
+        double area = 0;    // Its sign gives the winding
+        for (int i = 0; i < n; i++)
+            area += pts[i].first * pts[(i + 1) % n].second - pts[(i + 1) % n].first * pts[i].second;
+        double dir = (area < 0 ? -1 : 1);
+        for (int gx = 0; gx < SPLASH_GRID_WIDTH; gx++)
+        {
+            double lx = (pos == SNOWMAN_LEFT ? gx : SPLASH_GRID_WIDTH - 1 - gx) + recoil;
+            for (int gy = 0; gy < SPLASH_GRID_HEIGHT; gy++)
+            {
+                double ly = gy - dropY;
+                bool inside = true;
+                for (int i = 0; i < n && inside; i++)
+                {
+                    auto a = pts[i], b = pts[(i + 1) % n];
+                    double cross = dir * ((b.first - a.first) * (ly - a.second) - (b.second - a.second) * (lx - a.first));
+                    inside = (cross >= -0.5 * hypot(b.first - a.first, b.second - a.second));
+                }
+                if (inside)
+                    g->getPixal(gx, gy)->set(color);
+            }
+        }
+    };
+    // A point on the barrel: t along it from the base, w across it
+    auto at = [&](double t, double w) { return std::make_pair(bx + ax*t + px*w, by + ay*t + py*w); };
+    // Ellipse across the barrel at t
+    auto ring = [&](double t, double halfW, double halfH)
     {
-        double a = k * M_PI / 4;
-        g->plotLineWidth(X(8 - 5*cos(a)), Y(41 - 5*sin(a)), X(8 + 5*cos(a)), Y(41 + 5*sin(a)), 1, spoke);
-    }
-    g->drawCircle(X(8), Y(41), 1.5, brassBright);
+        std::vector<std::pair<double, double>> pts;
+        for (int k = 0; k < 16; k++)
+        {
+            double a = k * 2 * M_PI / 16;
+            pts.push_back(at(t + halfH * sin(a), halfW * cos(a)));
+        }
+        return pts;
+    };
+
+    // Barrel: narrow at the base, flared at the mouth, with a band
+    fill({at(0, -4.5), at(len - 1, -6), at(len - 1, 6), at(0, 4.5)}, brass);
+    fill({at(4.5, -5.2), at(6, -5.4), at(6, 5.4), at(4.5, 5.2)}, brassBright);
+
+    // Open mouth: bright lip around a dark bore
+    fill(ring(len - 1, 7, 2.3), brassBright);
+    fill(ring(len - 0.8, 4.4, 1.1), RGBColor::BLACK);
+
+    // Wooden bed on the ground, covering the bottom of the barrel
+    fill({{1, 38}, {19, 38}, {19, 47.5}, {1, 47.5}}, wood);
+    fill({{1, 38}, {19, 38}, {19, 39.5}, {1, 39.5}}, woodTop);
+    fill({{5, 40}, {6.5, 40}, {6.5, 47.5}, {5, 47.5}}, brassBright);
+    fill({{13.5, 40}, {15, 40}, {15, 47.5}, {13.5, 47.5}}, brassBright);
 
     // Muzzle flash
     if (flash > 0)
     {
-        double fx = mx + (mx - bx) / len * 4, fy = my + (my - by) / len * 4;
-        g->drawCircle(X(fx), Y(fy), 1.5 + flash, flashOuter);
-        g->drawCircle(X(fx), Y(fy), flash, RGBColor::YELLOW);
+        auto f = at(len + 3, 0);
+        double fx = f.first - recoil, fy = f.second + dropY;
+        if (pos != SNOWMAN_LEFT)
+            fx = SPLASH_GRID_WIDTH - 1 - fx;
+        g->drawCircle((int)round(fx), (int)round(fy), 1.5 + flash, flashOuter);
+        g->drawCircle((int)round(fx), (int)round(fy), flash, RGBColor::YELLOW);
     }
 }
 
@@ -1504,16 +1539,16 @@ void Snowmen::cannonShot(int snowmen_pos)
 
     strcpy(message2, "Cannon Shot");
 
-    // Muzzle (see drawCannon) in yard inches
-    muzzleY = 21 * 2;
+    // Mouth (see drawCannon) in yard inches
+    muzzleY = 27 * 2;
     if (snowmen_pos == SNOWMAN_LEFT)
     {
-        muzzleX = SNOWMEN_WIDTH + 17*2;
+        muzzleX = SNOWMEN_WIDTH + 15*2;
         impactX = YARD_RIGHT_X + 12;
     }
     else
     {
-        muzzleX = YARD_RIGHT_X - SPLASH_GRID_WIDTH*2 + (SPLASH_GRID_WIDTH - 1 - 17)*2;
+        muzzleX = YARD_RIGHT_X - SPLASH_GRID_WIDTH*2 + (SPLASH_GRID_WIDTH - 1 - 15)*2;
         impactX = SNOWMEN_WIDTH - 12;
     }
 
