@@ -155,6 +155,8 @@ protected:
     void throwHitHat(int pos);
     void throwGround(int pos, bool goHigh);
     void cannonShot(int snowmen_pos);
+    void snowSettle(int pos);
+    void drawSnowColumns(YardArea *side, int count, int left, double *top, double *bottom);
     void fadeSnow();
     void fadeNoseBalls();
     void drawGroundSnow(int pos, RGBColor* color);
@@ -196,6 +198,7 @@ private:
     void signatureMove();
     void skyText(const std::string &text, RGBColor *color);
     void skyLine(const std::string &text, int y, RGBColor *color);
+    void skyBigText(const std::string &text, RGBColor *color);
     void slideCharacter(int fromX, int fromY, int toX, int toY, int frames, double delay, RGBColor *trail = NULL);
     void flyAcross(GenericGrid *grid, int pos, RGBPicture *pic, RGBColor *streak, int fromX, int toX, int y, int step);
     void drawPictureInYard(RGBPicture *pic, int x, int y);

@@ -28,6 +28,9 @@
 #define FLIGHT_STEP 2.0         /* Inches per frame */
 #define FLIGHT_DELAY 0.01
 #define RELEASE_Y 17            /* Where a throw leaves the hand */
+#define SNOW_PILE_PACKING 0.12  /* Height of the settled pile for each inch of snow above it */
+#define SNOW_MELT_FRAMES 12
+#define SKY_BIG_TEXT_Y 5        /* Big sign font is 14 lights tall, so this centers it */
 #define OTHER_SIDE(pos) ((pos) == SNOWMAN_LEFT ? SNOWMAN_RIGHT : SNOWMAN_LEFT)
 
 
@@ -1528,12 +1531,131 @@ void Snowmen::drawCannon(int pos, int dropY, int recoil, int flash)
     }
 }
 
+/*
+ * After the cannon ball explodes, everything lit on that side (the
+ * explosion and anything poking out of it) turns to snow. It falls,
+ * packs down into a pile on the ground and melts, leaving the snowman
+ * and splash grids clear. Done in yard inches, one column at a time, so
+ * it looks the same across both grids.
+ */
+void Snowmen::snowSettle(int pos)
+{
+    const int width = SNOWMEN_WIDTH + SPLASH_GRID_WIDTH*2;  // Inches across both grids
+    const double floorY = SPLASH_GRID_HEIGHT * 2;           // Bottom of the lowest lights
+    const int left = (pos == SNOWMAN_LEFT ? 0 : SNOWMEN_WIDTH + SPLASH_GRID_WIDTH*2 + SKY_GRID_WIDTH*2);
+    double top[width], bottom[width], pile[width], weight[width];
+
+    YardArea areas[5], side[2];
+    getYardAreas(areas);
+    int count = 0;
+    for (auto &area : areas)
+    {
+        if (area.grid == snowmen[pos] || area.grid == splash[pos])
+            side[count++] = area;
+    }
+
+    // Columns of snow: from the highest to the lowest lit light, and how much is lit
+    // Some parts fall a little faster than others (smoothly across the
+    // columns), so it slumps unevenly instead of sliding down as one piece
+    double phase1 = (rand() % 628) / 100.0;
+    double phase2 = (rand() % 628) / 100.0;
+    lockSnowmen();
+    for (int c = 0; c < width; c++)
+    {
+        top[c] = floorY;
+        bottom[c] = 0;
+        pile[c] = 0;
+        weight[c] = 1 + 0.12 * sin(c * 0.15 + phase1) + 0.06 * sin(c * 0.4 + phase2);
+    }
+    for (int a = 0; a < count; a++)
+    {
+        YardArea &area = side[a];
+        for (int gx = 0; gx < area.grid->getGridWidth(); gx++)
+        {
+            for (int gy = 0; gy < area.grid->getGridHeight(); gy++)
+            {
+                RGBLight *light = area.grid->getPixal(gx, gy);
+                if (light->getRed() == 0 && light->getGreen() == 0 && light->getBlue() == 0)
+                    continue;
+                for (int i = 0; i < area.density; i++)
+                {
+                    int c = area.x0 + gx * area.density + i - left;
+                    double y = area.y0 + gy * area.density;
+                    if (c < 0 || c >= width)
+                        continue;
+                    top[c] = fmin(top[c], y);
+                    bottom[c] = fmax(bottom[c], fmin(floorY, y + area.density));
+                    pile[c] += area.density * SNOW_PILE_PACKING;
+                }
+            }
+        }
+    }
+    releaseSnowmen();
+
+    // Fall faster and faster, packing down once it reaches the ground
+    double speed = 1;
+    for (bool moving = true; moving; speed += 0.35)
+    {
+        moving = false;
+        for (int c = 0; c < width; c++)
+        {
+            if (pile[c] <= 0)
+                continue;
+            double newTop = fmin(top[c] + speed * weight[c], floorY - pile[c]);
+            double newBottom = fmin(bottom[c] + speed * weight[c], floorY);
+            if (newTop != top[c] || newBottom != bottom[c])
+                moving = true;
+            top[c] = newTop;
+            bottom[c] = newBottom;
+        }
+        drawSnowColumns(side, count, left, top, bottom);
+        write_data(SNOWBALL_DURATION * 3);
+    }
+    write_data(0.3);
+
+    // Melt the pile away
+    for (int step = 1; step <= SNOW_MELT_FRAMES; step++)
+    {
+        for (int c = 0; c < width; c++)
+            top[c] = floorY - pile[c] * (SNOW_MELT_FRAMES - step) / SNOW_MELT_FRAMES;
+        drawSnowColumns(side, count, left, top, bottom);
+        write_data(SNOWBALL_DURATION * 3);
+    }
+
+    lockSnowmen();
+    for (int a = 0; a < count; a++)
+        side[a].grid->setBackground(RGBColor::BLACK);
+    releaseSnowmen();
+}
+
+/*
+ * Redraws whole grids from columns of snow (yard inches from left).
+ * Every light is set, so nothing else is left behind.
+ */
+void Snowmen::drawSnowColumns(YardArea *side, int count, int left, double *top, double *bottom)
+{
+    lockSnowmen();
+    for (int a = 0; a < count; a++)
+    {
+        YardArea &area = side[a];
+        for (int gx = 0; gx < area.grid->getGridWidth(); gx++)
+        {
+            int c = (int)floor(area.x0 + (gx + 0.5) * area.density) - left;
+            for (int gy = 0; gy < area.grid->getGridHeight(); gy++)
+            {
+                double y = area.y0 + (gy + 0.5) * area.density;
+                bool snow = (y >= top[c] && y < bottom[c]);
+                area.grid->getPixal(gx, gy)->set(snow ? RGBColor::WHITE : RGBColor::BLACK);
+            }
+        }
+    }
+    releaseSnowmen();
+}
+
 void Snowmen::cannonShot(int snowmen_pos)
 {
     GenericGrid *cannon_grid = getSplashGrid(snowmen_pos);
-    GenericGrid *end_splash_Grid = getSplashGrid(snowmen_pos == SNOWMAN_LEFT ? SNOWMAN_RIGHT: SNOWMAN_LEFT);
-    GenericGrid *end_snowman = getSnowmen(snowmen_pos == SNOWMAN_LEFT ? SNOWMAN_RIGHT: SNOWMAN_LEFT);
-    int y, snowman_x = 0;
+    int y;
     double size_1in = CANNON_BALL_SIZE_1IN;
     // Muzzle and impact in yard inches
     double muzzleX, muzzleY, impactX, impactY = 35;
@@ -1595,25 +1717,14 @@ void Snowmen::cannonShot(int snowmen_pos)
         releaseSnowmen();
         write_data(SNOWBALL_DURATION);
     }
-    size_1in = CANNON_BALL_SIZE_1IN + 44;
-    // fill buttom
-    end_snowman->drawCircle(SNOWMEN_HEIGHT,SNOWMEN_WIDTH/2,size_1in,RGBColor::WHITE);
+    // Everything on the other side falls as snow, settles and melts away
+    snowSettle(OTHER_SIDE(snowmen_pos));
 
-    // to black
-    snowman_x = (snowmen_pos == SNOWMAN_RIGHT ? SNOWMEN_WIDTH : 0);
-    size_1in = 0;
-    for (int i = 0; i < 38; i++)
-    {
-        end_snowman->drawCircle(snowman_x,-6,size_1in,RGBColor::BLACK);
-        end_splash_Grid->drawCircle(SPLASH_GRID_WIDTH/2,SPLASH_GRID_HEIGHT,size_1in,RGBColor::BLACK);
-        write_data(SNOWBALL_DURATION/2);
-        size_1in += 3.0;
-    }
     cannonUp[snowmen_pos] = false;
     // Reset -- Destroyed on is the reverse!
     resetSnowmen(snowmen_pos == SNOWMAN_LEFT ? SNOWMAN_RIGHT: SNOWMAN_LEFT);
 
-    getSkyGrid()->writeText(RGBColor::GREEN,10,0,"GONE!", false);
+    skyBigText("GONE!", RGBColor::GREEN);
     size_1in = 1;
     write_data(2.0);
     for (int i =0; i< 50; i++)
@@ -1622,10 +1733,12 @@ void Snowmen::cannonShot(int snowmen_pos)
         cannon_grid->drawCircle(SPLASH_GRID_WIDTH/2,SPLASH_GRID_HEIGHT/2,size_1in,RGBColor::BLACK);
         drawGroundSnow(snowmen_pos, RGBColor::WHITE);
         releaseSnowmen();
-        skyGrid->drawCircle(SKY_GRID_WIDTH/2,SKY_GRID_HEIGHT/2,size_1in,RGBColor::BLACK);
+        RGBColor fade(0, 100 * (49 - i) / 49, 0);  // GONE! fades out
+        skyBigText("GONE!", &fade);
         write_data(SNOWBALL_DURATION);
         size_1in += 1;
     }
+    skyGrid->setBackground(RGBColor::BLACK);
 
     // If SNowman right is being redrawn (throw from left)
     // Use mqtt to find next snowman type
@@ -2155,6 +2268,19 @@ void Snowmen::skyText(const std::string &text, RGBColor *color)
         gjhSleep(SKY_TEXT_PAGE_SECONDS);
         skyText(rest, color);
     }
+}
+
+/*
+ * Short text centered on the sky in the big sign font (about 9 characters fit)
+ */
+void Snowmen::skyBigText(const std::string &text, RGBColor *color)
+{
+    GenericGrid *sky = getSkyGrid();
+    sky->setBackground(RGBColor::BLACK);
+    // Measure by drawing it in black, which leaves the cleared sky unchanged
+    int width = sky->writeText(RGBColor::BLACK, 0, SKY_BIG_TEXT_Y, text, false) - 2;
+    int x = (SKY_GRID_WIDTH - width) / 2;
+    sky->writeText(color, (x < 0 ? 0 : x), SKY_BIG_TEXT_Y, text, false);
 }
 
 /*
