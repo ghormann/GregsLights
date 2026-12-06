@@ -61,6 +61,8 @@ public:
     int writeText(RGBColor *fgColor, int x, int y, std::string text, bool onDummy, int weight=1);
     void writeTextNew(RGBColor *fgColor, int x, int y, std::string &text, bool onDummy, int fontSize=12);
     int getTextWidthNew(const std::string &text, int fontSize=12);
+    int writeTextThin(RGBColor *fgColor, int x, int y, const std::string &text);
+    static int getTextWidthThin(const std::string &text);
     int writeTextSmall(RGBColor *fgColor, int x, int y, std::string text);
     void scrollText(RGBColor *fgColor, RGBColor *bgColor, char * text, double speed, int y=0);
     void candyCane();

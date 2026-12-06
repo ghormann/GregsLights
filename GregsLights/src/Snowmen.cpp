@@ -28,6 +28,9 @@
 #define FLIGHT_STEP 2.0         /* Inches per frame */
 #define FLIGHT_DELAY 0.01
 #define RELEASE_Y 17            /* Where a throw leaves the hand */
+#define SNOW_PILE_PACKING 0.12  /* Height of the settled pile for each inch of snow above it */
+#define SNOW_MELT_FRAMES 12
+#define SKY_BIG_TEXT_Y 5        /* Big sign font is 14 lights tall, so this centers it */
 #define OTHER_SIDE(pos) ((pos) == SNOWMAN_LEFT ? SNOWMAN_RIGHT : SNOWMAN_LEFT)
 
 
@@ -1252,6 +1255,7 @@ void Snowmen::throwRight(bool loft)
 
 
     GenericGrid *right = getSnowmen(SNOWMAN_RIGHT);
+    throwing = true;  // Until armFollowThrough() puts the arm down
 
 
     // Pull back the Arm
@@ -1527,12 +1531,131 @@ void Snowmen::drawCannon(int pos, int dropY, int recoil, int flash)
     }
 }
 
+/*
+ * After the cannon ball explodes, everything lit on that side (the
+ * explosion and anything poking out of it) turns to snow. It falls,
+ * packs down into a pile on the ground and melts, leaving the snowman
+ * and splash grids clear. Done in yard inches, one column at a time, so
+ * it looks the same across both grids.
+ */
+void Snowmen::snowSettle(int pos)
+{
+    const int width = SNOWMEN_WIDTH + SPLASH_GRID_WIDTH*2;  // Inches across both grids
+    const double floorY = SPLASH_GRID_HEIGHT * 2;           // Bottom of the lowest lights
+    const int left = (pos == SNOWMAN_LEFT ? 0 : SNOWMEN_WIDTH + SPLASH_GRID_WIDTH*2 + SKY_GRID_WIDTH*2);
+    double top[width], bottom[width], pile[width], weight[width];
+
+    YardArea areas[5], side[2];
+    getYardAreas(areas);
+    int count = 0;
+    for (auto &area : areas)
+    {
+        if (area.grid == snowmen[pos] || area.grid == splash[pos])
+            side[count++] = area;
+    }
+
+    // Columns of snow: from the highest to the lowest lit light, and how much is lit
+    // Some parts fall a little faster than others (smoothly across the
+    // columns), so it slumps unevenly instead of sliding down as one piece
+    double phase1 = (rand() % 628) / 100.0;
+    double phase2 = (rand() % 628) / 100.0;
+    lockSnowmen();
+    for (int c = 0; c < width; c++)
+    {
+        top[c] = floorY;
+        bottom[c] = 0;
+        pile[c] = 0;
+        weight[c] = 1 + 0.12 * sin(c * 0.15 + phase1) + 0.06 * sin(c * 0.4 + phase2);
+    }
+    for (int a = 0; a < count; a++)
+    {
+        YardArea &area = side[a];
+        for (int gx = 0; gx < area.grid->getGridWidth(); gx++)
+        {
+            for (int gy = 0; gy < area.grid->getGridHeight(); gy++)
+            {
+                RGBLight *light = area.grid->getPixal(gx, gy);
+                if (light->getRed() == 0 && light->getGreen() == 0 && light->getBlue() == 0)
+                    continue;
+                for (int i = 0; i < area.density; i++)
+                {
+                    int c = area.x0 + gx * area.density + i - left;
+                    double y = area.y0 + gy * area.density;
+                    if (c < 0 || c >= width)
+                        continue;
+                    top[c] = fmin(top[c], y);
+                    bottom[c] = fmax(bottom[c], fmin(floorY, y + area.density));
+                    pile[c] += area.density * SNOW_PILE_PACKING;
+                }
+            }
+        }
+    }
+    releaseSnowmen();
+
+    // Fall faster and faster, packing down once it reaches the ground
+    double speed = 1;
+    for (bool moving = true; moving; speed += 0.35)
+    {
+        moving = false;
+        for (int c = 0; c < width; c++)
+        {
+            if (pile[c] <= 0)
+                continue;
+            double newTop = fmin(top[c] + speed * weight[c], floorY - pile[c]);
+            double newBottom = fmin(bottom[c] + speed * weight[c], floorY);
+            if (newTop != top[c] || newBottom != bottom[c])
+                moving = true;
+            top[c] = newTop;
+            bottom[c] = newBottom;
+        }
+        drawSnowColumns(side, count, left, top, bottom);
+        write_data(SNOWBALL_DURATION * 3);
+    }
+    write_data(0.3);
+
+    // Melt the pile away
+    for (int step = 1; step <= SNOW_MELT_FRAMES; step++)
+    {
+        for (int c = 0; c < width; c++)
+            top[c] = floorY - pile[c] * (SNOW_MELT_FRAMES - step) / SNOW_MELT_FRAMES;
+        drawSnowColumns(side, count, left, top, bottom);
+        write_data(SNOWBALL_DURATION * 3);
+    }
+
+    lockSnowmen();
+    for (int a = 0; a < count; a++)
+        side[a].grid->setBackground(RGBColor::BLACK);
+    releaseSnowmen();
+}
+
+/*
+ * Redraws whole grids from columns of snow (yard inches from left).
+ * Every light is set, so nothing else is left behind.
+ */
+void Snowmen::drawSnowColumns(YardArea *side, int count, int left, double *top, double *bottom)
+{
+    lockSnowmen();
+    for (int a = 0; a < count; a++)
+    {
+        YardArea &area = side[a];
+        for (int gx = 0; gx < area.grid->getGridWidth(); gx++)
+        {
+            int c = (int)floor(area.x0 + (gx + 0.5) * area.density) - left;
+            for (int gy = 0; gy < area.grid->getGridHeight(); gy++)
+            {
+                double y = area.y0 + (gy + 0.5) * area.density;
+                bool snow = (y >= top[c] && y < bottom[c]);
+                area.grid->getPixal(gx, gy)->set(snow ? RGBColor::WHITE : RGBColor::BLACK);
+            }
+        }
+    }
+    releaseSnowmen();
+}
+
 void Snowmen::cannonShot(int snowmen_pos)
 {
     GenericGrid *cannon_grid = getSplashGrid(snowmen_pos);
-    GenericGrid *end_splash_Grid = getSplashGrid(snowmen_pos == SNOWMAN_LEFT ? SNOWMAN_RIGHT: SNOWMAN_LEFT);
-    GenericGrid *end_snowman = getSnowmen(snowmen_pos == SNOWMAN_LEFT ? SNOWMAN_RIGHT: SNOWMAN_LEFT);
-    int y, snowman_x = 0;
+    int y;
     double size_1in = CANNON_BALL_SIZE_1IN;
     // Muzzle and impact in yard inches
     double muzzleX, muzzleY, impactX, impactY = 35;
@@ -1594,25 +1717,14 @@ void Snowmen::cannonShot(int snowmen_pos)
         releaseSnowmen();
         write_data(SNOWBALL_DURATION);
     }
-    size_1in = CANNON_BALL_SIZE_1IN + 44;
-    // fill buttom
-    end_snowman->drawCircle(SNOWMEN_HEIGHT,SNOWMEN_WIDTH/2,size_1in,RGBColor::WHITE);
+    // Everything on the other side falls as snow, settles and melts away
+    snowSettle(OTHER_SIDE(snowmen_pos));
 
-    // to black
-    snowman_x = (snowmen_pos == SNOWMAN_RIGHT ? SNOWMEN_WIDTH : 0);
-    size_1in = 0;
-    for (int i = 0; i < 38; i++)
-    {
-        end_snowman->drawCircle(snowman_x,-6,size_1in,RGBColor::BLACK);
-        end_splash_Grid->drawCircle(SPLASH_GRID_WIDTH/2,SPLASH_GRID_HEIGHT,size_1in,RGBColor::BLACK);
-        write_data(SNOWBALL_DURATION/2);
-        size_1in += 3.0;
-    }
     cannonUp[snowmen_pos] = false;
     // Reset -- Destroyed on is the reverse!
     resetSnowmen(snowmen_pos == SNOWMAN_LEFT ? SNOWMAN_RIGHT: SNOWMAN_LEFT);
 
-    getSkyGrid()->writeText(RGBColor::GREEN,10,0,"GONE!", false);
+    skyBigText("GONE!", RGBColor::GREEN);
     size_1in = 1;
     write_data(2.0);
     for (int i =0; i< 50; i++)
@@ -1621,10 +1733,12 @@ void Snowmen::cannonShot(int snowmen_pos)
         cannon_grid->drawCircle(SPLASH_GRID_WIDTH/2,SPLASH_GRID_HEIGHT/2,size_1in,RGBColor::BLACK);
         drawGroundSnow(snowmen_pos, RGBColor::WHITE);
         releaseSnowmen();
-        skyGrid->drawCircle(SKY_GRID_WIDTH/2,SKY_GRID_HEIGHT/2,size_1in,RGBColor::BLACK);
+        RGBColor fade(0, 100 * (49 - i) / 49, 0);  // GONE! fades out
+        skyBigText("GONE!", &fade);
         write_data(SNOWBALL_DURATION);
         size_1in += 1;
     }
+    skyGrid->setBackground(RGBColor::BLACK);
 
     // If SNowman right is being redrawn (throw from left)
     // Use mqtt to find next snowman type
@@ -1638,10 +1752,9 @@ void Snowmen::cannonShot(int snowmen_pos)
         animationSpeed = who_right->speed;
         if (!who_right->isPlainSnowman())
         {
-            std::string line1 = "Next Up";
-            getSkyGrid()->writeTextNew(RGBColor::WHITE,22,0, line1,false,12);
+            skyLine("Next Up", 2, RGBColor::WHITE);
             gjhSleep(1);
-            getSkyGrid()->writeTextNew(RGBColor::WHITE,who_right->name_offset_x,12, who_right->name,false,12);
+            skyLine(who_right->name, 13, RGBColor::WHITE);
         }
 
         publishMqtt();
@@ -2059,60 +2172,115 @@ void Snowmen::signatureMove()
 }
 
 /*
- * Centered text on the sky. Long text is split into two lines.
+ * Splits sky text into one or two lines that fit the sky in the thin font.
+ * Prefers a break near the middle, especially one after punctuation.
+ * Returns false if it can't fit.
+ */
+static bool skyTextLines(const std::string &text, std::string &line1, std::string &line2)
+{
+    line1 = text;
+    line2 = "";
+    if (GenericGrid::getTextWidthThin(text) <= SKY_GRID_WIDTH)
+        return true;
+
+    int middle = text.size() / 2;
+    int best = -1;
+    int bestScore = 0;
+    for (int i = 1; i < (int)text.size(); i++)
+    {
+        if (text[i] != ' '
+                || GenericGrid::getTextWidthThin(text.substr(0, i)) > SKY_GRID_WIDTH
+                || GenericGrid::getTextWidthThin(text.substr(i + 1)) > SKY_GRID_WIDTH)
+            continue;
+        int score = abs(i - middle);
+        if (strchr(".,!?", text[i-1]) != NULL)
+            score -= text.size() / 4;
+        if (best < 0 || score < bestScore)
+        {
+            best = i;
+            bestScore = score;
+        }
+    }
+    if (best < 0)
+        return false;
+    line1 = text.substr(0, best);
+    line2 = text.substr(best + 1);
+    return true;
+}
+
+/*
+ * One centered line of thin text on the sky with its top at y
+ */
+void Snowmen::skyLine(const std::string &text, int y, RGBColor *color)
+{
+    int x = (SKY_GRID_WIDTH - GenericGrid::getTextWidthThin(text)) / 2;
+    getSkyGrid()->writeTextThin(color, (x < 0 ? 0 : x), y, text);
+}
+
+/*
+ * Centered text on the sky. Long text is split into two lines. Text too long
+ * for two lines is shown in pages, broken after punctuation when possible,
+ * SKY_TEXT_PAGE_SECONDS apart. The last page is left up.
  */
 void Snowmen::skyText(const std::string &text, RGBColor *color)
 {
-    GenericGrid *sky = getSkyGrid();
-    std::string line1 = text;
-    std::string line2 = "";
-    int fontSize = 12;
+    std::string page = text;
+    std::string rest = "";
+    std::string line1, line2;
 
-    if (sky->getTextWidthNew(text, fontSize) > SKY_GRID_WIDTH)
+    if (!skyTextLines(text, line1, line2))
     {
-        // Split at the space nearest the middle, preferring one after punctuation
-        int middle = text.size() / 2;
+        // Longest first page that fits, ending in punctuation if possible
         int best = -1;
-        int bestScore = 0;
+        bool bestPunct = false;
         for (int i = 1; i < (int)text.size(); i++)
         {
-            if (text[i] != ' ')
+            if (text[i] != ' ' || !skyTextLines(text.substr(0, i), line1, line2))
                 continue;
-            int score = abs(i - middle);
-            if (strchr(".,!?", text[i-1]) != NULL)
-                score -= text.size() / 4;
-            if (best < 0 || score < bestScore)
+            bool punct = strchr(".,!?", text[i-1]) != NULL;
+            if (punct || !bestPunct)
             {
                 best = i;
-                bestScore = score;
+                bestPunct = punct;
             }
         }
         if (best > 0)
         {
-            line1 = text.substr(0, best);
-            line2 = text.substr(best + 1);
-            fontSize = 10;  // Two lines only fit in the sky at this size
+            page = text.substr(0, best);
+            rest = text.substr(best + 1);
         }
+        skyTextLines(page, line1, line2);  // Draws clipped if it still doesn't fit
     }
 
-    while (fontSize > 8 && (sky->getTextWidthNew(line1, fontSize) > SKY_GRID_WIDTH
-                            || (!line2.empty() && sky->getTextWidthNew(line2, fontSize) > SKY_GRID_WIDTH)))
-    {
-        fontSize--;
-    }
-
-    sky->setBackground(RGBColor::BLACK);
-    int x = (SKY_GRID_WIDTH - sky->getTextWidthNew(line1, fontSize)) / 2;
+    getSkyGrid()->setBackground(RGBColor::BLACK);
     if (line2.empty())
     {
-        sky->writeTextNew(color, (x < 0 ? 0 : x), 6, line1, false, fontSize);
+        skyLine(line1, 8, color);
     }
     else
     {
-        sky->writeTextNew(color, (x < 0 ? 0 : x), 2, line1, false, fontSize);
-        x = (SKY_GRID_WIDTH - sky->getTextWidthNew(line2, fontSize)) / 2;
-        sky->writeTextNew(color, (x < 0 ? 0 : x), 13, line2, false, fontSize);
+        skyLine(line1, 2, color);
+        skyLine(line2, 13, color);
     }
+
+    if (!rest.empty())
+    {
+        gjhSleep(SKY_TEXT_PAGE_SECONDS);
+        skyText(rest, color);
+    }
+}
+
+/*
+ * Short text centered on the sky in the big sign font (about 9 characters fit)
+ */
+void Snowmen::skyBigText(const std::string &text, RGBColor *color)
+{
+    GenericGrid *sky = getSkyGrid();
+    sky->setBackground(RGBColor::BLACK);
+    // Measure by drawing it in black, which leaves the cleared sky unchanged
+    int width = sky->writeText(RGBColor::BLACK, 0, SKY_BIG_TEXT_Y, text, false) - 2;
+    int x = (SKY_GRID_WIDTH - width) / 2;
+    sky->writeText(color, (x < 0 ? 0 : x), SKY_BIG_TEXT_Y, text, false);
 }
 
 /*
@@ -2204,6 +2372,64 @@ void Snowmen::getYardAreas(YardArea areas[5])
 }
 
 /*
+ * Lights every light of one grid whose centre is inside a ball at (x,y)
+ * in yard inches. Every grid samples the same physical ball, so the parts
+ * on each side of a grid edge always line up. behind only lights dark
+ * lights, so the ball passes behind what is drawn. The extra quarter light
+ * keeps the edge round instead of leaving single lights sticking out.
+ */
+static void yardDisc(const YardArea &area, double x, double y, double radius, RGBColor *color, bool behind = false)
+{
+    double d = area.density;
+    double reach = radius + d / 4;
+    int gx0 = (int)floor((x - reach - area.x0) / d);
+    int gx1 = (int)ceil((x + reach - area.x0) / d);
+    int gy0 = (int)floor((y - reach - area.y0) / d);
+    int gy1 = (int)ceil((y + reach - area.y0) / d);
+    for (int gx = (gx0 < 0 ? 0 : gx0); gx <= gx1 && gx < area.grid->getGridWidth(); gx++)
+    {
+        for (int gy = (gy0 < 0 ? 0 : gy0); gy <= gy1 && gy < area.grid->getGridHeight(); gy++)
+        {
+            double px = area.x0 + (gx + 0.5) * d;
+            double py = area.y0 + (gy + 0.5) * d;
+            if (hypot(px - x, py - y) > reach)
+                continue;
+            RGBLight *light = area.grid->getPixal(gx, gy);
+            // behind: only shows where nothing else is lit
+            if (!behind || (light->getRed() == 0 && light->getGreen() == 0 && light->getBlue() == 0))
+                light->set(color);
+        }
+    }
+}
+
+static bool ballTouches(const YardArea &area, double x, double y, double radius)
+{
+    return x + radius > area.x0 && x - radius < area.x0 + area.grid->getGridWidth() * area.density
+           && y + radius > area.y0 && y - radius < area.y0 + area.grid->getGridHeight() * area.density;
+}
+
+/*
+ * Moves a ball's centre onto the centre of a light, so it has the same
+ * shape every frame. Uses the 2" lights when it touches a 2" grid, so the
+ * part on a 1" snowman grid lines up with them.
+ */
+static void snapBall(YardArea areas[5], double &x, double &y, double radius)
+{
+    int density = 1;
+    for (int i = 0; i < 5; i++)
+    {
+        if (ballTouches(areas[i], x, y, radius) && areas[i].density > density)
+            density = areas[i].density;
+    }
+    // Light centres sit at (x0 + 0.5) + k*density; the 2" grids all share one lattice
+    const YardArea &ref = (density == 1 ? areas[0] : areas[1]);
+    double cx = ref.x0 + density / 2.0;
+    double cy = ref.y0 + density / 2.0;
+    x = cx + round((x - cx) / density) * density;
+    y = cy + round((y - cy) / density) * density;
+}
+
+/*
  * A ball at a yard position, drawn on every grid it overlaps at the
  * right size for that grid's spacing
  */
@@ -2211,14 +2437,16 @@ void Snowmen::drawBallInYard(double x, double y, double radius, RGBColor *color)
 {
     YardArea areas[5];
     getYardAreas(areas);
+    snapBall(areas, x, y, radius);
     for (auto &area : areas)
     {
-        double gx = (x - area.x0) / area.density;
-        double gy = (y - area.y0) / area.density;
-        double r = radius / area.density;
-        if (gx + r < 0 || gy + r < 0 || gx - r >= area.grid->getGridWidth() || gy - r >= area.grid->getGridHeight())
+        if (!ballTouches(area, x, y, radius + area.density))
             continue;
-        area.grid->drawCircle((int)round(gx), (int)round(gy), r, color);
+        // Leaving the cannon, the ball comes up out of the bore behind the lip
+        bool behindCannon = (area.grid == splash[area.pos] && cannonUp[area.pos]);
+        if (behindCannon)
+            drawCannon(area.pos, 0, 0);
+        yardDisc(area, x, y, radius, color, behindCannon);
     }
 }
 
@@ -2229,12 +2457,10 @@ void Snowmen::eraseBallInYard(double x, double y, double radius)
 {
     YardArea areas[5];
     getYardAreas(areas);
+    snapBall(areas, x, y, radius);
     for (auto &area : areas)
     {
-        double gx = (x - area.x0) / area.density;
-        double gy = (y - area.y0) / area.density;
-        double r = radius / area.density + 1;
-        if (gx + r < 0 || gy + r < 0 || gx - r >= area.grid->getGridWidth() || gy - r >= area.grid->getGridHeight())
+        if (!ballTouches(area, x, y, radius + area.density))
             continue;
         if (area.isSnowman)
         {
@@ -2243,7 +2469,7 @@ void Snowmen::eraseBallInYard(double x, double y, double radius)
         }
         else
         {
-            area.grid->drawCircle((int)round(gx), (int)round(gy), r, RGBColor::BLACK);
+            yardDisc(area, x, y, radius + area.density, RGBColor::BLACK);
             if (area.grid == splash[area.pos])
             {
                 if (cannonUp[area.pos])
@@ -2262,6 +2488,8 @@ void Snowmen::armFollowThrough(int pos, int frame)
     const int hand_x[] = {41, 42, 43, 44, 43, 42};
     const int hand_y[] = {20, 26, 32, 38, 44, 50};
     GenericGrid *grid = snowmen[pos];
+    if (pos == SNOWMAN_RIGHT && frame >= 6)
+        throwing = false;
     grid->setBackground(RGBColor::BLACK);
     drawSnowmen(pos, hatStatus[pos]);
     if (frame < 6)
@@ -2290,8 +2518,10 @@ void Snowmen::ballFlight(int thrower, double x0, double y0, double x1, double y1
     const double skyLeft = SNOWMEN_WIDTH + SPLASH_GRID_WIDTH*2;
     const double skyRight = skyLeft + SKY_GRID_WIDTH*2;
     const double skyBottom = SKY_GRID_HEIGHT*2 - SNOWMAN_SKY_RAISE;
-    double lowest = skyBottom - radius - 1;     // Visible band at the edges
-    double highest = radius + 1;
+    // Visible band at the edges, with room for the ball's rounded edge and
+    // its centre snapping to the 2" lights
+    double lowest = skyBottom - radius - 3;
+    double highest = radius + 3;
     double topOfSky = -SNOWMAN_SKY_RAISE + radius;
     if (apexY < topOfSky)
         apexY = topOfSky;
@@ -2330,13 +2560,16 @@ void Snowmen::ballFlight(int thrower, double x0, double y0, double x1, double y1
     }
     path.push_back(way[n - 1]);
 
-    // Walk it at a constant speed
+    // Walk it at a constant speed. Distance is measured along whichever
+    // direction it is mostly moving, so on the 2" grids it moves exactly
+    // one light every frame (straight-line distance left some frames
+    // rounding to no movement, then a jump).
     std::vector<std::pair<double, double>> frames;
     frames.push_back(path[0]);
     double carried = 0;
     for (size_t i = 1; i < path.size(); i++)
     {
-        double seg = hypot(path[i].first - path[i-1].first, path[i].second - path[i-1].second);
+        double seg = fmax(fabs(path[i].first - path[i-1].first), fabs(path[i].second - path[i-1].second));
         carried += seg;
         while (carried >= FLIGHT_STEP)
         {
@@ -2390,6 +2623,10 @@ void Snowmen::ballFlight(int thrower, double x0, double y0, double x1, double y1
 
     lockSnowmen();
     eraseBallInYard(prevX, prevY, radius);
+    if (thrower >= 0 && count <= 6)
+    {
+        armFollowThrough(thrower, 6);   // Short flight: put the arm down
+    }
     if (react == REACT_DUCK)
     {
         snowmen[target]->setBackground(RGBColor::BLACK);
@@ -2969,7 +3206,8 @@ void Snowmen::drawGingerbread(GenericGrid *g, int head, int mid, int low, int dx
     g->plotLineWidth(20+dx, 66+mid, lfX+dx, 87+low, 7, cookie);
     g->plotLineWidth(28+dx, 66+mid, rfX+dx, 87+low, 7, cookie);
     g->plotLineWidth(17+dx, 48+mid, 6+dx, 60+mid + swing, 6, cookie);
-    g->plotLineWidth(31+dx, 48+mid, 42+dx, 60+mid - swing, 6, cookie);
+    if (!throwing)  // The throw draws this arm
+        g->plotLineWidth(31+dx, 48+mid, 42+dx, 60+mid - swing, 6, cookie);
 
     g->drawCircle(24+dx, 56+mid, 12, cookie);
     fillBox(g, 20+dx, 36+head, 29+dx, 46+mid, cookie);  // Neck
@@ -2979,6 +3217,8 @@ void Snowmen::drawGingerbread(GenericGrid *g, int head, int mid, int low, int dx
     int ends[][2] = {{6, 57 + swing}, {42, 57 - swing}, {lfX, 83}, {rfX, 83}};
     for (int i = 0; i < 4; i++)
     {
+        if (i == 1 && throwing)
+            continue;
         int x = ends[i][0] + dx;
         int y = ends[i][1] + (i < 2 ? mid : low);
         g->plotLineWidth(x-3, y, x-1, y-2, 1, RGBColor::WHITE);

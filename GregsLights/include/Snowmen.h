@@ -85,6 +85,7 @@ class GarageSign;
  * splash and sky have 2". The sky hangs this much higher than the rest.
  */
 #define SNOWMAN_SKY_RAISE 16
+#define SKY_TEXT_PAGE_SECONDS 2   // Pause between pages of sky text too long for two lines
 
 #define SNOWMAN_NOSE_HEIGHT (SNOWMEN_HEIGHT-65)
 
@@ -154,6 +155,8 @@ protected:
     void throwHitHat(int pos);
     void throwGround(int pos, bool goHigh);
     void cannonShot(int snowmen_pos);
+    void snowSettle(int pos);
+    void drawSnowColumns(YardArea *side, int count, int left, double *top, double *bottom);
     void fadeSnow();
     void fadeNoseBalls();
     void drawGroundSnow(int pos, RGBColor* color);
@@ -194,6 +197,8 @@ private:
     // Signature moves
     void signatureMove();
     void skyText(const std::string &text, RGBColor *color);
+    void skyLine(const std::string &text, int y, RGBColor *color);
+    void skyBigText(const std::string &text, RGBColor *color);
     void slideCharacter(int fromX, int fromY, int toX, int toY, int frames, double delay, RGBColor *trail = NULL);
     void flyAcross(GenericGrid *grid, int pos, RGBPicture *pic, RGBColor *streak, int fromX, int toX, int y, int step);
     void drawPictureInYard(RGBPicture *pic, int x, int y);
@@ -225,6 +230,7 @@ private:
     RGBColor *throwBallColor = RGBColor::WHITE;  /* Right side's snowball */
     bool flying = false;    /* Tails spins his tails */
     bool running = false;   /* Legs swing */
+    bool throwing = false;  /* Right character's throwing arm is drawn by the throw, so hide its own */
     double animationSpeed = 1.0;
     bool hatStolen = false;       /* Right character is wearing the left snowman's hat */
     int signatureCount = 0;       /* Signature moves by the current character */
