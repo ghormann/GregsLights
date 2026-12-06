@@ -30,7 +30,7 @@ Needs: profile or 3/4 view facing left, lit face with a small or closed mouth, r
    - drawn: copy/adapt `scripts/draw_minion_example.py` (47x95, offsets 0,0).
 3. **Check**: `python scripts/check_character.py --image out_left.png check.png --ox .. --oy .. --mox .. --moy .. --soy ..` (or `--entry "Name"` to read offsets from Snowmen.cpp). **Read the PNG** — 5 panels: idle+hat, ball path, mouth open, hat knocked off, max pile — and the printed report.
 4. **Fix in the image, then re-check** (see Common fixes). Iterate until every panel looks right.
-5. **Add the entry** at the **end** of `createSnowmanPictures()` — vote IDs (`/christmas/vote/snowmenQueue`) are list indices, so never insert in the middle; tell the user the new ID for the voting site. `name_offset_x ≈ (96 - 8*len(name))/2`. `splash_end_y ≈ splash_offset_y + 5`.
+5. **Add the entry** at the **end** of `createSnowmanPictures()` — vote IDs (`/christmas/vote/snowmenQueue`) are list indices, so never insert in the middle; tell the user the new ID for the voting site. `splash_end_y ≈ splash_offset_y + 5`.
 6. **Startup character** = the last entry with `this->who_right = who;` uncommented; comment it on the others you add.
 7. **Build & run**: from `GregsLights/`, `make graphics` then `./GregsLights` (WSLg shows the window; no VM needed). If linking fails with wx undefined references, stale objects from an older wxWidgets: `make clean_graphics && make graphics`. The app uses `~/greglights_config.json` (real MQTT broker and FPP IPs) — ask before launching it yourself.
 

@@ -103,7 +103,6 @@ class SnowmanPicture
     int mouth_offset_y = 0;
     int splash_end_y = 0;
     int splash_offset_y = 0;
-    int name_offset_x = 0;
     double mouth_multiplier = 1;
     bool show_misses = true;
     std::string catchphrase = "";       /* On the sky when it arrives */
@@ -178,6 +177,9 @@ private:
     void throwLeft(bool loft);
     void throwRight(bool loft);
     void hitNose(int snowmen);
+    void dedicateThrow(const std::string &name);
+    void showScore();
+    std::string sideName(int pos);
     void hitHat(int pos);
     void duckSnowman(int pos);
     void eatSnowball(int pos);
@@ -190,6 +192,8 @@ private:
     pthread_mutex_t lock;
     double groundSnowLevel[2];
     int noseBalls[2];
+    int score[2] = {0, 0};       /* Hits this round; the cannon ends the round */
+    int scoreShown[2] = {0, 0};
     bool hatStatus[2];
     SnowmenGrid *snowmen[2];
     SnowmenGrid *splash[2];
