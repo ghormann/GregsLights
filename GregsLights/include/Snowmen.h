@@ -227,6 +227,7 @@ private:
     RGBColor *throwBallColor = RGBColor::WHITE;  /* Right side's snowball */
     bool flying = false;    /* Tails spins his tails */
     bool running = false;   /* Legs swing */
+    bool throwing = false;  /* Right character's throwing arm is drawn by the throw, so hide its own */
     double animationSpeed = 1.0;
     bool hatStolen = false;       /* Right character is wearing the left snowman's hat */
     int signatureCount = 0;       /* Signature moves by the current character */
