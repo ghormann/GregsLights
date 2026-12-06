@@ -1926,9 +1926,10 @@ void Snowmen::do_it_snowmen()
     int id = -1;
 
     /*
-     * Make sure the signature move happens early, then sometimes after that
+     * Make sure the signature move happens early, then sometimes after that,
+     * but never back to back: the long ones get old fast
      */
-    if (who_right->signature != SIG_NONE)
+    if (who_right->signature != SIG_NONE && movesSinceSignature >= SNOWMAN_SIGNATURE_COOLDOWN)
     {
         int chance = (testCharacter != NULL ? 2 : SNOWMAN_SIGNATURE_CHANCE);
         if ((signatureCount == 0 && snowmanStepCount >= SNOWMAN_SIGNATURE_BY_MOVE)
@@ -2146,6 +2147,10 @@ void Snowmen::do_it_snowmen()
     if (didSomething && characterMove && id != 10)
     {
         ++snowmanStepCount;
+    }
+    if (didSomething && characterMove)
+    {
+        movesSinceSignature = (id == 15 ? 0 : movesSinceSignature + 1);
     }
 
     if (score[SNOWMAN_LEFT] != scoreShown[SNOWMAN_LEFT] || score[SNOWMAN_RIGHT] != scoreShown[SNOWMAN_RIGHT])

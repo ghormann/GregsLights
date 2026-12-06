@@ -27,6 +27,7 @@
 #define SNOWMAN_MIN_MOVES 4  /* Before a random cannon shot can replace it */
 #define SNOWMAN_SIGNATURE_BY_MOVE 2  /* Force the signature move if it hasn't happened by now */
 #define SNOWMAN_SIGNATURE_CHANCE 6   /* Otherwise 1 in N moves is the signature move */
+#define SNOWMAN_SIGNATURE_COOLDOWN 2 /* Other moves needed before the signature move can happen again */
 
 /*
  * Each character's special move. Set in createSnowmanPictures().
@@ -238,6 +239,7 @@ private:
     double animationSpeed = 1.0;
     bool hatStolen = false;       /* Right character is wearing the left snowman's hat */
     int signatureCount = 0;       /* Signature moves by the current character */
+    int movesSinceSignature = SNOWMAN_SIGNATURE_COOLDOWN;  /* Other moves since the last signature move */
     SnowmanPicture *testCharacter = NULL;
     GarageSign *garageSign = NULL;
     char message2[100];
