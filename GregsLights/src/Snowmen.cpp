@@ -1638,10 +1638,9 @@ void Snowmen::cannonShot(int snowmen_pos)
         animationSpeed = who_right->speed;
         if (!who_right->isPlainSnowman())
         {
-            std::string line1 = "Next Up";
-            getSkyGrid()->writeTextNew(RGBColor::WHITE,22,0, line1,false,12);
+            skyLine("Next Up", 2, RGBColor::WHITE);
             gjhSleep(1);
-            getSkyGrid()->writeTextNew(RGBColor::WHITE,who_right->name_offset_x,12, who_right->name,false,12);
+            skyLine(who_right->name, 13, RGBColor::WHITE);
         }
 
         publishMqtt();
@@ -2059,59 +2058,101 @@ void Snowmen::signatureMove()
 }
 
 /*
- * Centered text on the sky. Long text is split into two lines.
+ * Splits sky text into one or two lines that fit the sky in the thin font.
+ * Prefers a break near the middle, especially one after punctuation.
+ * Returns false if it can't fit.
+ */
+static bool skyTextLines(const std::string &text, std::string &line1, std::string &line2)
+{
+    line1 = text;
+    line2 = "";
+    if (GenericGrid::getTextWidthThin(text) <= SKY_GRID_WIDTH)
+        return true;
+
+    int middle = text.size() / 2;
+    int best = -1;
+    int bestScore = 0;
+    for (int i = 1; i < (int)text.size(); i++)
+    {
+        if (text[i] != ' '
+                || GenericGrid::getTextWidthThin(text.substr(0, i)) > SKY_GRID_WIDTH
+                || GenericGrid::getTextWidthThin(text.substr(i + 1)) > SKY_GRID_WIDTH)
+            continue;
+        int score = abs(i - middle);
+        if (strchr(".,!?", text[i-1]) != NULL)
+            score -= text.size() / 4;
+        if (best < 0 || score < bestScore)
+        {
+            best = i;
+            bestScore = score;
+        }
+    }
+    if (best < 0)
+        return false;
+    line1 = text.substr(0, best);
+    line2 = text.substr(best + 1);
+    return true;
+}
+
+/*
+ * One centered line of thin text on the sky with its top at y
+ */
+void Snowmen::skyLine(const std::string &text, int y, RGBColor *color)
+{
+    int x = (SKY_GRID_WIDTH - GenericGrid::getTextWidthThin(text)) / 2;
+    getSkyGrid()->writeTextThin(color, (x < 0 ? 0 : x), y, text);
+}
+
+/*
+ * Centered text on the sky. Long text is split into two lines. Text too long
+ * for two lines is shown in pages, broken after punctuation when possible,
+ * SKY_TEXT_PAGE_SECONDS apart. The last page is left up.
  */
 void Snowmen::skyText(const std::string &text, RGBColor *color)
 {
-    GenericGrid *sky = getSkyGrid();
-    std::string line1 = text;
-    std::string line2 = "";
-    int fontSize = 12;
+    std::string page = text;
+    std::string rest = "";
+    std::string line1, line2;
 
-    if (sky->getTextWidthNew(text, fontSize) > SKY_GRID_WIDTH)
+    if (!skyTextLines(text, line1, line2))
     {
-        // Split at the space nearest the middle, preferring one after punctuation
-        int middle = text.size() / 2;
+        // Longest first page that fits, ending in punctuation if possible
         int best = -1;
-        int bestScore = 0;
+        bool bestPunct = false;
         for (int i = 1; i < (int)text.size(); i++)
         {
-            if (text[i] != ' ')
+            if (text[i] != ' ' || !skyTextLines(text.substr(0, i), line1, line2))
                 continue;
-            int score = abs(i - middle);
-            if (strchr(".,!?", text[i-1]) != NULL)
-                score -= text.size() / 4;
-            if (best < 0 || score < bestScore)
+            bool punct = strchr(".,!?", text[i-1]) != NULL;
+            if (punct || !bestPunct)
             {
                 best = i;
-                bestScore = score;
+                bestPunct = punct;
             }
         }
         if (best > 0)
         {
-            line1 = text.substr(0, best);
-            line2 = text.substr(best + 1);
-            fontSize = 10;  // Two lines only fit in the sky at this size
+            page = text.substr(0, best);
+            rest = text.substr(best + 1);
         }
+        skyTextLines(page, line1, line2);  // Draws clipped if it still doesn't fit
     }
 
-    while (fontSize > 8 && (sky->getTextWidthNew(line1, fontSize) > SKY_GRID_WIDTH
-                            || (!line2.empty() && sky->getTextWidthNew(line2, fontSize) > SKY_GRID_WIDTH)))
-    {
-        fontSize--;
-    }
-
-    sky->setBackground(RGBColor::BLACK);
-    int x = (SKY_GRID_WIDTH - sky->getTextWidthNew(line1, fontSize)) / 2;
+    getSkyGrid()->setBackground(RGBColor::BLACK);
     if (line2.empty())
     {
-        sky->writeTextNew(color, (x < 0 ? 0 : x), 6, line1, false, fontSize);
+        skyLine(line1, 8, color);
     }
     else
     {
-        sky->writeTextNew(color, (x < 0 ? 0 : x), 2, line1, false, fontSize);
-        x = (SKY_GRID_WIDTH - sky->getTextWidthNew(line2, fontSize)) / 2;
-        sky->writeTextNew(color, (x < 0 ? 0 : x), 13, line2, false, fontSize);
+        skyLine(line1, 2, color);
+        skyLine(line2, 13, color);
+    }
+
+    if (!rest.empty())
+    {
+        gjhSleep(SKY_TEXT_PAGE_SECONDS);
+        skyText(rest, color);
     }
 }
 

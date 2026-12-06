@@ -85,6 +85,7 @@ class GarageSign;
  * splash and sky have 2". The sky hangs this much higher than the rest.
  */
 #define SNOWMAN_SKY_RAISE 16
+#define SKY_TEXT_PAGE_SECONDS 2   // Pause between pages of sky text too long for two lines
 
 #define SNOWMAN_NOSE_HEIGHT (SNOWMEN_HEIGHT-65)
 
@@ -194,6 +195,7 @@ private:
     // Signature moves
     void signatureMove();
     void skyText(const std::string &text, RGBColor *color);
+    void skyLine(const std::string &text, int y, RGBColor *color);
     void slideCharacter(int fromX, int fromY, int toX, int toY, int frames, double delay, RGBColor *trail = NULL);
     void flyAcross(GenericGrid *grid, int pos, RGBPicture *pic, RGBColor *streak, int fromX, int toX, int y, int step);
     void drawPictureInYard(RGBPicture *pic, int x, int y);

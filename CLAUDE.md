@@ -25,8 +25,8 @@ C++ (C++0x, pthreads) program that drives our Christmas display: the countdown c
 - Black (0,0,0) is "off". Dark colors barely show on LEDs, so use bright ones.
 - Sign big font (`drawLetter`/`writeText`/`scrollText`): about 10px per character, and the sign is 96px wide, so about 9 characters fit statically. Unknown characters draw as `?`. It has digits, `, . ! - : '` and `$ # ^ \ +` (special glyphs).
 - The small sign font (`writeTextSmall`) has **no digits**.
-- `writeTextNew` (TrueType, Liberation Sans) is used on the garage sign and the sky grid. Measure with `GenericGrid::getTextWidthNew()` to center or fit text.
-- The sky grid is only 24px tall: one line at font 12, or two lines at font 10 (y = 2 and 13).
+- `writeTextNew` (TrueType, Liberation Sans) is used on the garage sign. Measure with `GenericGrid::getTextWidthNew()` to center or fit text. Don't use it on the 2" grids: the anti-aliased edges light at full brightness and blur letters together.
+- The sky grid uses `writeTextThin` (bitmap font, one-light strokes, 9 rows with descenders, measured with `getTextWidthThin()`). It is only 24px tall, so it holds one line or two (y = 2 and 13). Use `Snowmen::skyText()` / `skyLine()`: `skyText` splits into two lines, and text too long for two lines is shown in pages `SKY_TEXT_PAGE_SECONDS` apart. Keep new phrases to two lines of 96px so they don't need pages.
 
 ## Snowmen yard geometry
 
