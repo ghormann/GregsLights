@@ -7,6 +7,8 @@
 #include "TimeInfo.h"
 #include "GregsConfig.h"
 
+#define SNOWMAN_NAME_QUEUE_MAX 5   /* Names waiting for a snowman dedication; more are skipped */
+
 
 GregMQTT::GregMQTT(bool enable, const char * _id) : mosquittopp(_id)
 {
@@ -108,6 +110,24 @@ std::string GregMQTT::getNextName()
         return name;
     }
     return std::string();
+}
+
+std::string GregMQTT::getNextSnowmanName()
+{
+    std::lock_guard<std::mutex> lock(name_queue_mutex);
+    if (this->snowman_name_queue.size() > 0)
+    {
+        std::string name = this->snowman_name_queue.front();
+        this->snowman_name_queue.pop_front();
+        return name;
+    }
+    return std::string();
+}
+
+bool GregMQTT::hasSnowmanName()
+{
+    std::lock_guard<std::mutex> lock(name_queue_mutex);
+    return this->snowman_name_queue.size() > 0;
 }
 
 bool GregMQTT::isPopcorn()
@@ -303,6 +323,12 @@ void GregMQTT::on_message(const struct mosquitto_message *message)
             if (it == name_queue.end())
             {
                 this->name_queue.push_back(name);
+            }
+            // The snowmen get their own copy, but only a few at a time
+            it = std::find(snowman_name_queue.begin(), snowman_name_queue.end(), name);
+            if (it == snowman_name_queue.end() && snowman_name_queue.size() < SNOWMAN_NAME_QUEUE_MAX)
+            {
+                this->snowman_name_queue.push_back(name);
             }
         }
     }

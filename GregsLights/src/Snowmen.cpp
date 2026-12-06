@@ -31,6 +31,9 @@
 #define SNOW_PILE_PACKING 0.12  /* Height of the settled pile for each inch of snow above it */
 #define SNOW_MELT_FRAMES 12
 #define SKY_BIG_TEXT_Y 5        /* Big sign font is 14 lights tall, so this centers it */
+#define CANNON_COUNTDOWN_SECONDS 0.8
+#define SCORE_SHOW_SECONDS 1.5
+#define DEDICATION_SECONDS 2.0
 #define OTHER_SIDE(pos) ((pos) == SNOWMAN_LEFT ? SNOWMAN_RIGHT : SNOWMAN_LEFT)
 
 
@@ -330,7 +333,6 @@ void Snowmen::createSnowmanPictures()
     who->pic_offset_y = 20;
     who->mouth_offset_x = -4;
     who->mouth_offset_y = 22;
-    who->name_offset_x = 14;
     who->name = "Mr. Trump";
     who->pic = RGBPicture::getPicture("trump_left.png");
     //availSnowman.push_back(who);
@@ -343,7 +345,6 @@ void Snowmen::createSnowmanPictures()
     who->mouth_offset_x = -2;
     who->mouth_offset_y = 24;
     who->mouth_multiplier = 1.5;
-    who->name_offset_x = 14;
     who->name = "Mr. Biden";
     who->pic = RGBPicture::getPicture("biden_left.png");
     //availSnowman.push_back(who);
@@ -355,7 +356,6 @@ void Snowmen::createSnowmanPictures()
     who->splash_offset_y= 12;
     who->mouth_offset_x = 4;
     who->mouth_offset_y = 14;
-    who->name_offset_x = 10;
     who->name = "Hans Gruber";
     who->catchphrase = "Now I have a snowball. Ho Ho Ho.";
     who->signature = SIG_FALL;
@@ -373,7 +373,6 @@ void Snowmen::createSnowmanPictures()
     who->mouth_offset_y = 16;
     who->name = "Mary";
     who->show_misses = false;
-    who->name_offset_x = 29;
     who->pic = RGBPicture::getPicture("mary_left.png");
     availSnowman.push_back(who);
     this->who_right = who;
@@ -386,7 +385,6 @@ void Snowmen::createSnowmanPictures()
     who->mouth_offset_x = 0;
     who->mouth_offset_y = 17;
     who->mouth_multiplier = 1.5;
-    who->name_offset_x = 28;
     who->name = "Emily";
     who->show_misses = false;
     who->pic = RGBPicture::getPicture("emily_left.png");
@@ -400,7 +398,6 @@ void Snowmen::createSnowmanPictures()
     who->mouth_offset_x = -7;
     who->mouth_offset_y = 19;
     who->mouth_multiplier = 1.2;
-    who->name_offset_x = 30;
     who->name = "Matt";
     who->show_misses = true;
     who->pic = RGBPicture::getPicture("matt_left.png");
@@ -415,7 +412,6 @@ void Snowmen::createSnowmanPictures()
     who->mouth_offset_x = 4;
     who->mouth_offset_y = 18;
     who->mouth_multiplier = 1.2;
-    who->name_offset_x = 6;
     who->name = "Buddy the Elf";
     who->catchphrase = "SANTA! I know him!";
     who->signature = SIG_EAT_EVERYTHING;
@@ -433,7 +429,6 @@ void Snowmen::createSnowmanPictures()
     who->splash_offset_y = 2;
     who->splash_end_y = 17;
     who->nose_ball_dx = 1;
-    who->name_offset_x = 6;
     who->show_misses = true;
     who->catchphrase = "Red looks sus...";
     who->signature = SIG_EJECT;
@@ -449,7 +444,6 @@ void Snowmen::createSnowmanPictures()
     who->mouth_offset_x = 7;
     who->mouth_offset_y = 17;
     who->mouth_multiplier = 1.2;
-    who->name_offset_x = 4;
     who->name = "Clark Griswold";
     who->catchphrase = "Fun old-fashioned family Christmas!";
     who->signature = SIG_TWINKLE_LIGHTS;
@@ -467,7 +461,6 @@ void Snowmen::createSnowmanPictures()
     who->mouth_offset_x = 0;
     who->mouth_offset_y = 25;
     who->mouth_multiplier = 1.1;
-    who->name_offset_x = 8;
     who->name = "Cousin Eddie";
     who->catchphrase = "Surprised to see us, Clark?";
     who->show_misses = false;
@@ -483,7 +476,6 @@ void Snowmen::createSnowmanPictures()
     who->mouth_offset_x = 0;
     who->mouth_offset_y = 20;
     who->mouth_multiplier = 1.1;
-    who->name_offset_x = 16;
     who->name = "Tom Nook";
     who->catchphrase = "Hm? Yes, yes!";
     who->show_misses = true;
@@ -499,7 +491,6 @@ void Snowmen::createSnowmanPictures()
     who->mouth_offset_x = -7;
     who->mouth_offset_y = 20;
     who->mouth_multiplier = 1.5;
-    who->name_offset_x = 4;
     who->name = "Charlie Brown";
     who->catchphrase = "Good grief!";
     who->signature = SIG_FALL;
@@ -517,7 +508,6 @@ void Snowmen::createSnowmanPictures()
     who->mouth_offset_x = 0;
     who->mouth_offset_y = 25;
     who->mouth_multiplier = 1.5;
-    who->name_offset_x = 28;
     who->name = "Sonic";
     who->catchphrase = "Gotta go fast!";
     who->signature = SIG_DASH;
@@ -536,7 +526,6 @@ void Snowmen::createSnowmanPictures()
     who->splash_offset_y = 4;
     who->splash_end_y = 18;
     who->nose_ball_dx = 1;
-    who->name_offset_x = 30;
     who->show_misses = true;
     who->catchphrase = "Wait for me, Sonic!";
     who->signature = SIG_FLY;
@@ -552,7 +541,6 @@ void Snowmen::createSnowmanPictures()
     who->mouth_offset_x = -1;
     who->mouth_offset_y = 15;
     who->mouth_multiplier = 1.2;
-    who->name_offset_x = 8;
     who->name = "The Grinch";
     who->catchphrase = "Stink. Stank. Stunk.";
     who->signature = SIG_STEAL_HAT;
@@ -570,7 +558,6 @@ void Snowmen::createSnowmanPictures()
     who->splash_offset_y = 7;
     who->splash_end_y = 19;
     who->nose_ball_dx = 3;
-    who->name_offset_x = 24;
     who->show_misses = true;
     who->catchphrase = "Bello!";
     who->signature = SIG_BANANA;
@@ -587,7 +574,6 @@ void Snowmen::createSnowmanPictures()
     who->splash_offset_y = 1;
     who->splash_end_y = 16;
     who->nose_ball_dx = 5;
-    who->name_offset_x = 0;
     who->show_misses = true;
     who->catchphrase = "Run, run, as fast as you can!";
     who->signature = SIG_RUN_AWAY;
@@ -923,6 +909,7 @@ void Snowmen::hitNose(int snowmen)
 {
     strcpy(message2, "Hit Nose");
     ++noseBalls[snowmen];
+    ++score[OTHER_SIDE(snowmen)];
 
     lockSnowmen();
     getSnowmen(snowmen)->setBackground(RGBColor::BLACK);
@@ -1008,6 +995,7 @@ void Snowmen::placeHatBack(int pos)
 void Snowmen::hitHat(int pos)
 {
     strcpy(message2, "Hit Hat");
+    ++score[OTHER_SIDE(pos)];
 
     double duration = SNOWBALL_DURATION * 2.5;
     RGBPicture *hats[10];
@@ -1532,6 +1520,59 @@ void Snowmen::drawCannon(int pos, int dropY, int recoil, int flash)
 }
 
 /*
+ * What to call a side on the sky. When both are plain snowmen, their hats
+ * tell them apart.
+ */
+std::string Snowmen::sideName(int pos)
+{
+    if (who_right->isPlainSnowman())
+        return (pos == SNOWMAN_LEFT ? "Green Hat" : "Red Hat");
+    return (pos == SNOWMAN_LEFT ? "Snowman" : who_right->name);
+}
+
+/*
+ * The score in the sky: each side's number on its own side, in its hat
+ * colour, with SCORE between them
+ */
+void Snowmen::showScore()
+{
+    GenericGrid *sky = getSkyGrid();
+    snprintf(message2, sizeof(message2), "Score %d - %d", score[SNOWMAN_LEFT], score[SNOWMAN_RIGHT]);
+    char left[8], right[8];
+    snprintf(left, sizeof(left), "%d", score[SNOWMAN_LEFT]);
+    snprintf(right, sizeof(right), "%d", score[SNOWMAN_RIGHT]);
+
+    sky->setBackground(RGBColor::BLACK);
+    // Measure by drawing it in black, which leaves the cleared sky unchanged
+    int rightWidth = sky->writeText(RGBColor::BLACK, 0, SKY_BIG_TEXT_Y, right, false) - 2;
+    sky->writeText(RGBColor::GREEN, 3, SKY_BIG_TEXT_Y, left, false);
+    sky->writeText(RGBColor::RED, SKY_GRID_WIDTH - 3 - rightWidth, SKY_BIG_TEXT_Y, right, false);
+    skyLine("SCORE", 8, RGBColor::WHITE);
+    gjhSleep(SCORE_SHOW_SECONDS);
+    sky->setBackground(RGBColor::BLACK);
+
+    scoreShown[SNOWMAN_LEFT] = score[SNOWMAN_LEFT];
+    scoreShown[SNOWMAN_RIGHT] = score[SNOWMAN_RIGHT];
+}
+
+/*
+ * Someone texted a name: the left snowman dedicates a throw to them and
+ * hits the other character on the nose
+ */
+void Snowmen::dedicateThrow(const std::string &name)
+{
+    strcpy(message2, "Dedicated Throw");
+    if (noseBalls[SNOWMAN_RIGHT] >= 2)
+    {
+        fadeNoseBalls();
+    }
+    skyText("This one's for " + name + "!", RGBColor::YELLOW);
+    gjhSleep(DEDICATION_SECONDS);
+    getSkyGrid()->setBackground(RGBColor::BLACK);  // The ball flies through the sky
+    throwLeftStickNose(true);
+}
+
+/*
  * After the cannon ball explodes, everything lit on that side (the
  * explosion and anything poking out of it) turns to snow. It falls,
  * packs down into a pile on the ground and melts, leaving the snowman
@@ -1692,6 +1733,21 @@ void Snowmen::cannonShot(int snowmen_pos)
     write_data(0.4);
 
     /*
+     * Count down so everyone can shout along. The sky is cleared before
+     * the shot because the ball flies through it.
+     */
+    const char *countdown[] = {"3", "2", "1"};
+    RGBColor *countdownColor[] = {RGBColor::RED, RGBColor::YELLOW, RGBColor::GREEN};
+    for (int i = 0; i < 3; i++)
+    {
+        skyBigText(countdown[i], countdownColor[i]);
+        gjhSleep(CANNON_COUNTDOWN_SECONDS);
+    }
+    skyBigText("FIRE!", RGBColor::ORANGE);
+    gjhSleep(CANNON_COUNTDOWN_SECONDS * 0.6);
+    getSkyGrid()->setBackground(RGBColor::BLACK);
+
+    /*
      * Fire: flash and recoil, then one arc up through the sky
      */
     int recoil[] = {0, 1, 2, 2, 1, 1, 0};
@@ -1739,6 +1795,13 @@ void Snowmen::cannonShot(int snowmen_pos)
         size_1in += 1;
     }
     skyGrid->setBackground(RGBColor::BLACK);
+
+    // A cannon shot is a knockout: the side that fired wins the round
+    skyText(sideName(snowmen_pos) + " wins!", snowmen_pos == SNOWMAN_LEFT ? RGBColor::GREEN : RGBColor::RED);
+    gjhSleep(2);
+    skyGrid->setBackground(RGBColor::BLACK);
+    score[SNOWMAN_LEFT] = score[SNOWMAN_RIGHT] = 0;
+    scoreShown[SNOWMAN_LEFT] = scoreShown[SNOWMAN_RIGHT] = 0;
 
     // If SNowman right is being redrawn (throw from left)
     // Use mqtt to find next snowman type
@@ -1804,7 +1867,7 @@ void Snowmen::resetSnowmen(int pos) {
 
 void Snowmen::updateSnowmanFromMQTT()
 {
-    if (testCharacter != NULL)
+    if (testCharacter != NULL || mqtt == NULL)
     {
         who_right = testCharacter;
         return;
@@ -1863,9 +1926,10 @@ void Snowmen::do_it_snowmen()
     int id = -1;
 
     /*
-     * Make sure the signature move happens early, then sometimes after that
+     * Make sure the signature move happens early, then sometimes after that,
+     * but never back to back: the long ones get old fast
      */
-    if (who_right->signature != SIG_NONE)
+    if (who_right->signature != SIG_NONE && movesSinceSignature >= SNOWMAN_SIGNATURE_COOLDOWN)
     {
         int chance = (testCharacter != NULL ? 2 : SNOWMAN_SIGNATURE_CHANCE);
         if ((signatureCount == 0 && snowmanStepCount >= SNOWMAN_SIGNATURE_BY_MOVE)
@@ -1873,6 +1937,12 @@ void Snowmen::do_it_snowmen()
         {
             id = 15;
         }
+    }
+
+    // A texted name gets the next throw dedicated to it
+    if (mqtt != NULL && mqtt->hasSnowmanName())
+    {
+        id = 16;
     }
 
     /*
@@ -1898,7 +1968,7 @@ void Snowmen::do_it_snowmen()
         id = 14;
     }
 
-    int stepLimit = mqtt->hasSnowmanVote() ? SNOWMAN_STEPS_VOTE_WAITING : SNOWMAN_STEPS;
+    int stepLimit = (mqtt != NULL && mqtt->hasSnowmanVote()) ? SNOWMAN_STEPS_VOTE_WAITING : SNOWMAN_STEPS;
     if (snowmanStepCount >= stepLimit)
     {
         cannonShot(SNOWMAN_LEFT);
@@ -2064,6 +2134,10 @@ void Snowmen::do_it_snowmen()
         signatureMove();
         break;
 
+    case 16:
+        dedicateThrow(mqtt->getNextSnowmanName());
+        break;
+
     default:
         break;
     }
@@ -2073,6 +2147,15 @@ void Snowmen::do_it_snowmen()
     if (didSomething && characterMove && id != 10)
     {
         ++snowmanStepCount;
+    }
+    if (didSomething && characterMove)
+    {
+        movesSinceSignature = (id == 15 ? 0 : movesSinceSignature + 1);
+    }
+
+    if (score[SNOWMAN_LEFT] != scoreShown[SNOWMAN_LEFT] || score[SNOWMAN_RIGHT] != scoreShown[SNOWMAN_RIGHT])
+    {
+        showScore();
     }
 
     // wait between
@@ -3261,6 +3344,8 @@ void Snowmen::characterRunAway()
 
 void Snowmen::publishMqtt(bool reset)
 {
+    if (mqtt == NULL)
+        return;
     Json::Value root;
     Json::Value options;
 

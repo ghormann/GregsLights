@@ -27,6 +27,7 @@
 #define SNOWMAN_MIN_MOVES 4  /* Before a random cannon shot can replace it */
 #define SNOWMAN_SIGNATURE_BY_MOVE 2  /* Force the signature move if it hasn't happened by now */
 #define SNOWMAN_SIGNATURE_CHANCE 6   /* Otherwise 1 in N moves is the signature move */
+#define SNOWMAN_SIGNATURE_COOLDOWN 2 /* Other moves needed before the signature move can happen again */
 
 /*
  * Each character's special move. Set in createSnowmanPictures().
@@ -103,7 +104,6 @@ class SnowmanPicture
     int mouth_offset_y = 0;
     int splash_end_y = 0;
     int splash_offset_y = 0;
-    int name_offset_x = 0;
     double mouth_multiplier = 1;
     bool show_misses = true;
     std::string catchphrase = "";       /* On the sky when it arrives */
@@ -178,6 +178,9 @@ private:
     void throwLeft(bool loft);
     void throwRight(bool loft);
     void hitNose(int snowmen);
+    void dedicateThrow(const std::string &name);
+    void showScore();
+    std::string sideName(int pos);
     void hitHat(int pos);
     void duckSnowman(int pos);
     void eatSnowball(int pos);
@@ -190,6 +193,8 @@ private:
     pthread_mutex_t lock;
     double groundSnowLevel[2];
     int noseBalls[2];
+    int score[2] = {0, 0};       /* Hits this round; the cannon ends the round */
+    int scoreShown[2] = {0, 0};
     bool hatStatus[2];
     SnowmenGrid *snowmen[2];
     SnowmenGrid *splash[2];
@@ -234,6 +239,7 @@ private:
     double animationSpeed = 1.0;
     bool hatStolen = false;       /* Right character is wearing the left snowman's hat */
     int signatureCount = 0;       /* Signature moves by the current character */
+    int movesSinceSignature = SNOWMAN_SIGNATURE_COOLDOWN;  /* Other moves since the last signature move */
     SnowmanPicture *testCharacter = NULL;
     GarageSign *garageSign = NULL;
     char message2[100];

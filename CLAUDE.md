@@ -16,8 +16,8 @@ C++ (C++0x, pthreads) program that drives our Christmas display: the countdown c
 
 - **Ask before running any GregsLights binary.** It reads `~/greglights_config.json`, connects to the real MQTT broker and sends to the real light controllers.
 - Flags: `-t` skips the time check (runs outside show hours), `-d` is debug/test mode, `-y` is New Year mode, `-l` is plain console output.
-- `GREGSLIGHTS_SNOWMAN="The Grinch" ./GregsLights -t` keeps one snowman character up and does its signature move about every other move.
-- To check visuals without the network, write a scratch program that links the object files and builds `Snowmen`/`GarageSign` against `E131Network("127.0.0.1", …)` and `DDPOutput("127.0.0.1", …)` objects. These only open a socket; nothing is sent unless a `NetworkCollection` thread is attached. Read the pixels back with `getPixal(x,y)->getRed()` (0–100) and turn them into images or GIFs. Use `#define private public` in the scratch file to reach the internals.
+- `GREGSLIGHTS_SNOWMAN="The Grinch" ./GregsLights -t` keeps one snowman character up and does its signature move as often as the cool-down allows (every third move or so).
+- To check snowmen visuals without the network, use the preview tool: `GregsLights/tools/preview/preview.sh OUT MOVE [ARGS] [--character NAME]` writes `OUT.gif` at the real yard layout and real speed (run it with no MOVE to list the moves; `SHEET=8` also writes a numbered contact sheet of every frame). It compiles `Snowmen.cpp` with `usleep` renamed so every `write_data()`/`gjhSleep()` becomes a frame, and runs `Snowmen` with no MQTT (`mqtt == NULL` must keep working). Nothing is sent. For anything else (`GarageSign`, the sign), write a scratch program the same way: link the release objects against `E131Network("127.0.0.1", …)`/`DDPOutput("127.0.0.1", …)` (they only open a socket; nothing is sent unless a `NetworkCollection` thread is attached), read pixels back with `getPixal(x,y)->getRed()` (0–100), and use `#define private public` to reach internals.
 
 ## Colors and text
 
@@ -52,7 +52,8 @@ Grids from left to right: left snowman (47×95), left splash (24×48), sky (96×
 
   Keep `show_misses` on for drawn characters.
 - **Redraws must give the same result every time.** Some moves redraw a character without clearing the grid first. Anything clock-driven (wagging tails, swinging legs) may only move while a flag such as `flying` or `running` is set, during moves that clear every frame. Otherwise the old position stays lit (Tails once showed three tails).
-- Personality fields: `catchphrase` (sky text when the character arrives), `signature` + `signatureText` (`signatureMove()`, guaranteed by move `SNOWMAN_SIGNATURE_BY_MOVE`, then 1 in `SNOWMAN_SIGNATURE_CHANCE`) and `speed`.
+- Personality fields: `catchphrase` (sky text when the character arrives), `signature` + `signatureText` (`signatureMove()`, guaranteed by move `SNOWMAN_SIGNATURE_BY_MOVE`, then 1 in `SNOWMAN_SIGNATURE_CHANCE`, never within `SNOWMAN_SIGNATURE_COOLDOWN` other moves of the last one) and `speed`.
+- Kid-facing extras: texted names (`/christmas/personsName*`) also go to a separate snowman queue in `GregMQTT` (the sign's queue is untouched); a waiting name makes the next move `dedicateThrow()` ("This one's for NAME!" and a nose hit). Nose and hat hits score a point for the thrower (`hitNose`/`hitHat`), and `showScore()` shows it after a scoring move. The cannon counts down 3-2-1-FIRE!, and the side that fires wins the round; the score then resets.
 - Move counting: only real character moves count toward `SNOWMAN_STEPS` (or `SNOWMAN_STEPS_VOTE_WAITING` while a vote is waiting). A random cannon shot can't replace a character before `SNOWMAN_MIN_MOVES`.
 
 ## Clock milestones

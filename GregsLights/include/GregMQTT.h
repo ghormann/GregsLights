@@ -36,6 +36,8 @@ public:
     bool hasSnowmanVote();
     void clearSnowmanVote();
     std::string getNextName();
+    std::string getNextSnowmanName();
+    bool hasSnowmanName();
 
 protected:
     void myPublish(std::string topic, std::string value);
@@ -49,6 +51,7 @@ private:
     void debug(std::string mesg);
     void setPopcorn(bool value);
     std::deque<std::string> name_queue;
+    std::deque<std::string> snowman_name_queue;   /* Same names, for the snowmen to dedicate throws to */
     std::mutex name_queue_mutex;
 
 };
