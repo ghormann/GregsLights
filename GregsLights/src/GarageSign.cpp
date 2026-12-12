@@ -3,6 +3,9 @@
 #include <iostream>
 #include <iomanip>
 #include <vector>
+#include <cmath>
+#include <cstdlib>
+#include <ctime>
 
 GarageSign::GarageSign(DDPOutput *net, GregMQTT *mqtt) : GenericGrid(GARAGE_SIGN_WIDTH,GARAGE_SIGN_HEIGHT,GARAGE_SIGN_WIDTH,GARAGE_SIGN_HEIGHT), PowerCallbackInterface()
 {
@@ -13,6 +16,16 @@ GarageSign::GarageSign(DDPOutput *net, GregMQTT *mqtt) : GenericGrid(GARAGE_SIGN
     popcornReady = false;
     popcornStep = 0;
     popcornLast = 0;
+    radioState = RADIO_ANIMATIONS - 1;  // First draw moves on to the equalizer
+    radioStart = 0;
+    radioLast = 0;
+    radioEqFrame = -1;
+    radioReady = false;
+    for (int b = 0; b < RADIO_EQ_BARS; b++)
+    {
+        radioLevel[b] = 0;
+        radioPeak[b] = 0;
+    }
     this->generator = new MessageGenerator(TimeInfo::getInstance());
 
 
@@ -90,14 +103,221 @@ void GarageSign::setPowerCallback(double amps)
     this->ampsChanged = true;
 }
 
-// Note: Assumes Grid is already locked
-void GarageSign::drawRadio(int radio_left) {
-    std::string FM_STATION = "106.7FM";
-    std::string RADIO = "RADIO STATION";
-    setBackground(RGBColor::DARKGREEN, radio_left, 0, radio_left+128, GARAGE_SIGN_HEIGHT);
-    this->writeTextNew(RGBColor::WHITE,radio_left,2, FM_STATION,false, 32);
-    this->writeTextNew(RGBColor::WHITE,radio_left,32, RADIO,false, 16);
+static double radioNow()
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec + ts.tv_nsec / 1e9;
+}
 
+// The radio and power panels swap sides every hour
+int GarageSign::getRadioLeft()
+{
+    return ((TimeInfo::getInstance()->getHourOfDay() % 2) == 0) ? 220 : 0;
+}
+
+/*
+ * Radio animation state machine: EQUALIZER -> NOTES -> TOWER -> EQUALIZER.
+ * Moves on when the panel comes back after another screen, or when one
+ * animation has run RADIO_ANIMATION_SECONDS.
+ */
+void GarageSign::nextRadioAnimation(double now)
+{
+    radioState = (radioState + 1) % RADIO_ANIMATIONS;
+    radioStart = now;
+    radioEqFrame = -1;
+    for (int b = 0; b < RADIO_EQ_BARS; b++)
+    {
+        radioLevel[b] = 0;
+        radioPeak[b] = 0;
+    }
+}
+
+// Note: Assumes Grid is already locked
+void GarageSign::radioPut(int radio_left, int x, int y, RGBColor *color)
+{
+    if (x < 0 || x >= RADIO_WIDTH || y < RADIO_ANIM_TOP || y > RADIO_ANIM_BOTTOM)
+    {
+        return;
+    }
+    getPixal(radio_left + x, y)->set(color);
+}
+
+/*
+ * Bouncing bars, taller for the bass on the left, with red peaks that fall.
+ * Note: Assumes Grid is already locked
+ */
+void GarageSign::drawRadioEqualizer(int radio_left, int frame)
+{
+    int tallest = RADIO_ANIM_BOTTOM - RADIO_ANIM_TOP;
+
+    // Bars move once per frame, however often the panel is redrawn
+    if (frame != radioEqFrame)
+    {
+        radioEqFrame = frame;
+        for (int b = 0; b < RADIO_EQ_BARS; b++)
+        {
+            double target = (rand() % 100) / 100.0 * (tallest - b * 0.6);
+            radioLevel[b] = radioLevel[b] * 0.35 + target * 0.65;
+            radioPeak[b] = (radioLevel[b] > radioPeak[b] ? radioLevel[b] : radioPeak[b] - 0.7);
+        }
+    }
+
+    for (int b = 0; b < RADIO_EQ_BARS; b++)
+    {
+        int h = (int) lround(radioLevel[b]);
+        int peak = (int) lround(radioPeak[b]);
+        int x0 = b * 8 + 1;
+        for (int i = 0; i < h; i++)
+        {
+            RGBColor *c = (i < 10 ? RGBColor::WHITE : (i < 16 ? RGBColor::YELLOW : RGBColor::RED));
+            for (int x = 0; x < 6; x++)
+            {
+                radioPut(radio_left, x0 + x, RADIO_ANIM_BOTTOM - i, c);
+            }
+        }
+        for (int x = 0; x < 6; x++)
+        {
+            radioPut(radio_left, x0 + x, RADIO_ANIM_BOTTOM - peak, RGBColor::RED);
+        }
+    }
+}
+
+/*
+ * Music notes drifting to the right and bobbing. Each X is 2x2 lights.
+ * Note: Assumes Grid is already locked
+ */
+void GarageSign::drawRadioNotes(int radio_left, int frame)
+{
+    static const char *beamed[] = {"  XXXXXX", "  X    X", "  X    X", "  X    X", "  X    X", "XXX  XXX", "XXX  XXX", NULL};
+    static const char *eighth[] = {"  X  ", "  XX ", "  X X", "  X  ", "  X  ", "XXX  ", "XXX  ", NULL};
+    RGBColor *colors[] = {RGBColor::WHITE, RGBColor::YELLOW, RGBColor::RED, RGBColor::WHITE};
+
+    for (int n = 0; n < 4; n++)
+    {
+        const char **note = (n % 2 ? eighth : beamed);
+        int x0 = ((frame * 2 + n * 40) % 168) - 20;
+        int y0 = 29 + (int) lround(2.0 * sin((frame + n * 7) * 0.35));
+        for (int r = 0; note[r] != NULL; r++)
+        {
+            for (int k = 0; note[r][k] != 0; k++)
+            {
+                if (note[r][k] != 'X')
+                {
+                    continue;
+                }
+                for (int d = 0; d < 4; d++)
+                {
+                    radioPut(radio_left, x0 + k * 2 + d % 2, y0 + r * 2 + d / 2, colors[n]);
+                }
+            }
+        }
+    }
+}
+
+/*
+ * Radio tower with a blinking light and signal arcs going out each side.
+ * Note: Assumes Grid is already locked
+ */
+void GarageSign::drawRadioTower(int radio_left, int frame)
+{
+    int cx = RADIO_WIDTH / 2;
+    int tip = 29;
+
+    for (int y = tip + 2; y <= RADIO_ANIM_BOTTOM; y++)
+    {
+        int half = (y - tip) / 3;
+        radioPut(radio_left, cx - half, y, RGBColor::WHITE);
+        radioPut(radio_left, cx + half, y, RGBColor::WHITE);
+        if ((y - tip) % 4 == 0)
+        {
+            for (int x = cx - half; x <= cx + half; x++)
+            {
+                radioPut(radio_left, x, y, RGBColor::WHITE);
+            }
+        }
+    }
+
+    RGBColor *lamp = ((frame / 5) % 2 ? RGBColor::RED : RGBColor::BLACK);
+    radioPut(radio_left, cx, tip, lamp);
+    radioPut(radio_left, cx + 1, tip, lamp);
+    radioPut(radio_left, cx, tip + 1, lamp);
+    radioPut(radio_left, cx + 1, tip + 1, lamp);
+
+    for (int ring = 0; ring < 4; ring++)
+    {
+        int r = 6 + ((frame * 2 + ring * 14) % 56);
+        RGBColor *c = (r < 25 ? RGBColor::YELLOW : (r < 45 ? RGBColor::WHITE : RGBColor::RED));
+        for (int dy = -r; dy <= r; dy++)
+        {
+            int dx = (int) lround(sqrt((double) (r * r - dy * dy)));
+            if (dx < abs(dy) * 1.3)
+            {
+                continue;   // Only the side arcs: ((( )))
+            }
+            radioPut(radio_left, cx - dx, tip + dy, c);
+            radioPut(radio_left, cx + 1 + dx, tip + dy, c);
+        }
+    }
+}
+
+/*
+ * 106.7FM with the current radio animation under it. Call it every 0.1
+ * seconds or so to keep the animation moving.
+ * Note: Assumes Grid is already locked
+ */
+void GarageSign::drawRadio(int radio_left) {
+    double now = radioNow();
+
+    if (!radioReady)
+    {
+        // Draw the words once and keep them
+        std::string FM_STATION = "106.7FM";
+        setBackground(RGBColor::DARKGREEN, radio_left, 0, radio_left+RADIO_WIDTH, GARAGE_SIGN_HEIGHT);
+        this->writeTextNew(RGBColor::WHITE,radio_left,2, FM_STATION,false, 32);
+        for (int y = 0; y < GARAGE_SIGN_HEIGHT; y++)
+        {
+            for (int x = 0; x < RADIO_WIDTH; x++)
+            {
+                RGBLight *light = getPixal(radio_left + x, y);
+                int pos = (y * RADIO_WIDTH + x) * 3;
+                radioText[pos] = light->getRed();
+                radioText[pos+1] = light->getGreen();
+                radioText[pos+2] = light->getBlue();
+            }
+        }
+        radioReady = true;
+    }
+
+    if (now - radioLast > RADIO_NEW_SCREEN_SECONDS || now - radioStart >= RADIO_ANIMATION_SECONDS)
+    {
+        nextRadioAnimation(now);
+    }
+    radioLast = now;
+
+    for (int y = 0; y < GARAGE_SIGN_HEIGHT; y++)
+    {
+        for (int x = 0; x < RADIO_WIDTH; x++)
+        {
+            int pos = (y * RADIO_WIDTH + x) * 3;
+            getPixal(radio_left + x, y)->set(radioText[pos], radioText[pos+1], radioText[pos+2]);
+        }
+    }
+
+    // Frames come from the clock, so extra redraws don't speed it up
+    int frame = (int) ((now - radioStart) * 10);
+    switch (radioState)
+    {
+    case RADIO_EQUALIZER:
+        drawRadioEqualizer(radio_left, frame);
+        break;
+    case RADIO_NOTES:
+        drawRadioNotes(radio_left, frame);
+        break;
+    case RADIO_TOWER:
+        drawRadioTower(radio_left, frame);
+        break;
+    }
 }
 
 /*
@@ -352,15 +572,9 @@ void GarageSign::showPower()
     }
     powerMsg << watts;
 
-    int radio_left = 0;
-    int power_left = 134;
-
     // Switch sides every hour
-    if ((TimeInfo::getInstance()->getHourOfDay() %2) == 0)
-    {
-        radio_left = 220;
-        power_left = 0;
-    }
+    int radio_left = getRadioLeft();
+    int power_left = (radio_left == 0 ? 134 : 0);
 
     std::string msg = powerMsg.str();
     sprintf(message, "%s Watts", msg.c_str());
@@ -379,7 +593,8 @@ void GarageSign::showPower()
 }
 void GarageSign::showPowerToday()
 {
-    int power_left = 134;
+    int radio_left = getRadioLeft();
+    int power_left = (radio_left == 0 ? 134 : 0);
 
     std::ostringstream todayMsg;
     std::ostringstream line2;
@@ -390,7 +605,7 @@ void GarageSign::showPowerToday()
     this->lockGrid();
 
     setBackground(RGBColor::BLACK);
-    drawRadio(0);
+    drawRadio(radio_left);
 
     setBackground(RGBColor::DARKRED, power_left, 0,power_left+216, GARAGE_SIGN_HEIGHT);
     this->writeTextNew(RGBColor::WHITE,power_left+14,2,m,false,24);
@@ -409,8 +624,14 @@ void GarageSign::showPowerToday()
     this->releaseGrid();
     snprintf(message, sizeof(message), "%s %s", todayMsg.str().c_str(), m.c_str());
 
-    gridSleep(0.5);
-
+    // Keep the radio animation moving
+    for (int i = 0; i < 5; i++)
+    {
+        gridSleep(0.1);
+        this->lockGrid();
+        drawRadio(radio_left);
+        this->releaseGrid();
+    }
 }
 
 void GarageSign::showPowerTodayVideo()
@@ -561,6 +782,13 @@ void GarageSign::run()
                 if (i ==0) {
                     // Always need to draw it once
                     showPower();
+                }
+                else
+                {
+                    // Keep the radio animation moving
+                    this->lockGrid();
+                    drawRadio(getRadioLeft());
+                    this->releaseGrid();
                 }
                 if (ampsChanged || hallelujahRequested)
                 {

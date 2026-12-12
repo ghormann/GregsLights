@@ -14,6 +14,22 @@
 #define GARAGE_SIGN_HEIGHT ((16*3))
 #define GARAGE_PIXELS ((GARAGE_SIGN_WIDTH) * (GARAGE_SIGN_HEIGHT))
 
+// Radio panel: "106.7FM" with an animation under it
+#define RADIO_WIDTH 128
+#define RADIO_ANIM_TOP 26               // First row under 106.7FM
+#define RADIO_ANIM_BOTTOM 46
+#define RADIO_EQ_BARS 16
+#define RADIO_ANIMATION_SECONDS 15      // Longest one animation runs
+#define RADIO_NEW_SCREEN_SECONDS 2      // Panel gone this long means a new screen
+
+enum RadioAnimation
+{
+    RADIO_EQUALIZER = 0,
+    RADIO_NOTES,
+    RADIO_TOWER,
+    RADIO_ANIMATIONS    // Count, keep last
+};
+
 struct PopcornKernel
 {
     double x, y, vx, vy;
@@ -54,6 +70,12 @@ private:
     std::atomic<bool> hallelujahRequested{false};
     void writeCentered(RGBColor *fgColor, int y, std::string text, int fontSize, int left = 0, int width = GARAGE_SIGN_WIDTH);
     void drawRadio(int radio_left);
+    int getRadioLeft();
+    void nextRadioAnimation(double now);
+    void radioPut(int radio_left, int x, int y, RGBColor *color);
+    void drawRadioEqualizer(int radio_left, int frame);
+    void drawRadioNotes(int radio_left, int frame);
+    void drawRadioTower(int radio_left, int frame);
     GregMQTT *mqtt;
     void showStartDate();
     double amps;
@@ -69,6 +91,15 @@ private:
     std::vector<PopcornKernel> kernels;
     int popcornStep;
     time_t popcornLast;
+    // Radio animation state machine
+    int radioState;
+    double radioStart;      // When the current animation started
+    double radioLast;       // When the panel was last drawn
+    int radioEqFrame;       // Last frame the equalizer moved on
+    double radioLevel[RADIO_EQ_BARS];
+    double radioPeak[RADIO_EQ_BARS];
+    bool radioReady;
+    unsigned char radioText[RADIO_WIDTH * GARAGE_SIGN_HEIGHT * 3];
 
 };
 
