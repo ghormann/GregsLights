@@ -8,6 +8,9 @@
 #include "GenericGrid.h"
 #include "GregMQTT.h"
 #include "RGBPicture.h"
+#include <deque>
+#include <string>
+#include <time.h>
 
 #define SNOWMEN_HEIGHT 95
 #define SNOWMEN_WIDTH 47
@@ -195,6 +198,15 @@ private:
     int noseBalls[2];
     int score[2] = {0, 0};       /* Hits this round; the cannon ends the round */
     int scoreShown[2] = {0, 0};
+    std::string scoreName;       /* Name for the scoreboard after a dedicated throw */
+    struct RecentName
+    {
+        std::string name;
+        time_t when;
+        int replays;
+    };
+    std::deque<RecentName> recentNames;  /* Dedicated names the scoreboard may show again */
+    std::string scoreLabel();
     bool hatStatus[2];
     SnowmenGrid *snowmen[2];
     SnowmenGrid *splash[2];

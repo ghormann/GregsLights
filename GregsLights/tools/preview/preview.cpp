@@ -80,7 +80,8 @@ static void usage()
             "moves:\n"
             "  throw-left | throw-right    hit the other side's nose\n"
             "  cannon-left | cannon-right  full cannon shot (explosion, snow, GONE!, winner)\n"
-            "  dedicate NAME               \"This one's for NAME!\" and a throw\n"
+            "  dedicate NAME               \"This one's for NAME!\", a throw and the score with NAME\n"
+            "  score-replay NAME           A later score showing \"for NAME\"\n"
             "  score LEFT RIGHT            show this score\n"
             "  sky TEXT                    sky text, as catchphrases use it\n"
             "  signature                   the character's signature move\n"
@@ -144,7 +145,19 @@ int main(int argc, char **argv)
     else if (move == "cannon-right")
         s->cannonShot(SNOWMAN_RIGHT);
     else if (move == "dedicate" && argc > 3)
+    {
         s->dedicateThrow(argv[3]);
+        s->showScore();
+    }
+    else if (move == "score-replay" && argc > 3)
+    {
+        // A later score display showing a recently dedicated name again
+        s->recentNames.push_back({argv[3], time(NULL), 0});
+        s->score[SNOWMAN_LEFT] = 2;
+        s->score[SNOWMAN_RIGHT] = 1;
+        while (s->recentNames.front().replays == 0)
+            s->showScore();  // RECENT_NAME_CHANCE: until it comes up
+    }
     else if (move == "score" && argc > 4)
     {
         s->score[SNOWMAN_LEFT] = atoi(argv[3]);

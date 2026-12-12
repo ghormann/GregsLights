@@ -10,6 +10,7 @@
 #include <json/json.h>
 #include <strings.h>
 #include <sys/time.h>
+#include <algorithm>
 
 
 #define SNOWBALL_DURATION 0.015
@@ -34,6 +35,10 @@
 #define CANNON_COUNTDOWN_SECONDS 0.8
 #define SCORE_SHOW_SECONDS 1.5
 #define DEDICATION_SECONDS 2.0
+#define RECENT_NAMES 5            /* Dedicated names kept for the scoreboard to show again */
+#define RECENT_NAME_SECONDS 300   /* ...for this long */
+#define RECENT_NAME_REPLAYS 2     /* ...at most this many times each */
+#define RECENT_NAME_CHANCE 2      /* 1 in this many other score displays shows one */
 #define OTHER_SIDE(pos) ((pos) == SNOWMAN_LEFT ? SNOWMAN_RIGHT : SNOWMAN_LEFT)
 
 
@@ -1531,8 +1536,42 @@ std::string Snowmen::sideName(int pos)
 }
 
 /*
+ * What goes between the numbers on the scoreboard: the name after a
+ * dedicated throw, sometimes "for NAME" with a recently dedicated name (so
+ * kids who looked up late get another look), otherwise SCORE
+ */
+std::string Snowmen::scoreLabel()
+{
+    if (!scoreName.empty())
+        return scoreName;
+
+    time_t now = time(NULL);
+    while (!recentNames.empty() &&
+           (now - recentNames.front().when > RECENT_NAME_SECONDS ||
+            recentNames.front().replays >= RECENT_NAME_REPLAYS))
+    {
+        recentNames.pop_front();
+    }
+    if (recentNames.empty() || rand() % RECENT_NAME_CHANCE != 0)
+        return "SCORE";
+
+    // Least replayed first, so every recent name gets its turn
+    RecentName *pick = NULL;
+    for (auto &recent : recentNames)
+    {
+        if (now - recent.when <= RECENT_NAME_SECONDS && recent.replays < RECENT_NAME_REPLAYS &&
+                (pick == NULL || recent.replays < pick->replays))
+            pick = &recent;
+    }
+    if (pick == NULL)
+        return "SCORE";
+    pick->replays++;
+    return "for " + pick->name;
+}
+
+/*
  * The score in the sky: each side's number on its own side, in its hat
- * colour, with SCORE between them
+ * colour, with SCORE (or a texted name, see scoreLabel()) between them
  */
 void Snowmen::showScore()
 {
@@ -1545,9 +1584,20 @@ void Snowmen::showScore()
     sky->setBackground(RGBColor::BLACK);
     // Measure by drawing it in black, which leaves the cleared sky unchanged
     int rightWidth = sky->writeText(RGBColor::BLACK, 0, SKY_BIG_TEXT_Y, right, false) - 2;
-    sky->writeText(RGBColor::GREEN, 3, SKY_BIG_TEXT_Y, left, false);
+    int leftEnd = sky->writeText(RGBColor::GREEN, 3, SKY_BIG_TEXT_Y, left, false);
     sky->writeText(RGBColor::RED, SKY_GRID_WIDTH - 3 - rightWidth, SKY_BIG_TEXT_Y, right, false);
-    skyLine("SCORE", 8, RGBColor::WHITE);
+
+    // A name must fit between the numbers: try the first word, else SCORE
+    std::string label = scoreLabel();
+    int room = SKY_GRID_WIDTH - 2 * std::max(leftEnd, 3 + rightWidth + 2);
+    if (GenericGrid::getTextWidthThin(label) > room)
+        label = label.substr(0, label.find(' ', label.compare(0, 4, "for ") == 0 ? 4 : 0));
+    if (GenericGrid::getTextWidthThin(label) > room)
+        label = "SCORE";
+    RGBColor *labelColor = (label == "SCORE" ? RGBColor::WHITE : RGBColor::YELLOW);
+    if (label != "SCORE")
+        snprintf(message2, sizeof(message2), "Score %d - %d %s", score[SNOWMAN_LEFT], score[SNOWMAN_RIGHT], label.c_str());
+    skyLine(label, 8, labelColor);
     gjhSleep(SCORE_SHOW_SECONDS);
     sky->setBackground(RGBColor::BLACK);
 
@@ -1567,6 +1617,10 @@ void Snowmen::dedicateThrow(const std::string &name)
         fadeNoseBalls();
     }
     skyText("This one's for " + name + "!", RGBColor::YELLOW);
+    scoreName = name;  // Shown again on the scoreboard after the hit
+    recentNames.push_back({name, time(NULL), 0});
+    if (recentNames.size() > RECENT_NAMES)
+        recentNames.pop_front();
     gjhSleep(DEDICATION_SECONDS);
     getSkyGrid()->setBackground(RGBColor::BLACK);  // The ball flies through the sky
     throwLeftStickNose(true);
@@ -2157,6 +2211,7 @@ void Snowmen::do_it_snowmen()
     {
         showScore();
     }
+    scoreName.clear();  // Only for the score right after a dedicated throw
 
     // wait between
     if (didSomething)
