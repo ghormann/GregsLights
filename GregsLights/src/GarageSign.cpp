@@ -10,6 +10,9 @@ GarageSign::GarageSign(DDPOutput *net, GregMQTT *mqtt) : GenericGrid(GARAGE_SIGN
     mqtt->setPowerCallback(this);
     amps = 0;
     ampsChanged = true;
+    popcornReady = false;
+    popcornStep = 0;
+    popcornLast = 0;
     this->generator = new MessageGenerator(TimeInfo::getInstance());
 
 
@@ -97,25 +100,237 @@ void GarageSign::drawRadio(int radio_left) {
 
 }
 
-void GarageSign::showPopcorn() {
+/*
+ * Draws the popcorn text once and remembers it, along with the box it
+ * covers. Kernels are never drawn inside that box, so the words stay
+ * as easy to read as plain text.
+ */
+void GarageSign::setupPopcorn()
+{
     std::string FREE = "FREE POPCORN TONIGHT";
-    sprintf(message, "Flashing: %s", FREE.c_str());
+    int top = GARAGE_SIGN_HEIGHT, bottom = 0, left = GARAGE_SIGN_WIDTH, right = 0;
 
-    for (int i = 0; i < 3; i++) {
-        RGBColor *color = RGBColor::WHITE;
-        switch(i%3) {
-            case 1:
-                color = RGBColor::RED;
-                break;
-            case 2:
-                color = RGBColor::GREEN;
-                break;
+    this->lockGrid();
+    setBackground(RGBColor::BLACK);
+    writeCentered(RGBColor::YELLOW, 15, FREE, 26);
+    for (int y = 0; y < GARAGE_SIGN_HEIGHT; y++)
+    {
+        for (int x = 0; x < GARAGE_SIGN_WIDTH; x++)
+        {
+            RGBLight *light = getPixal(x, y);
+            int pos = y * GARAGE_SIGN_WIDTH + x;
+            popcornText[pos*3] = light->getRed();
+            popcornText[pos*3+1] = light->getGreen();
+            popcornText[pos*3+2] = light->getBlue();
+            popcornBox[pos] = false;
+            if (light->getRed() || light->getGreen() || light->getBlue())
+            {
+                top = (y < top ? y : top);
+                bottom = (y > bottom ? y : bottom);
+                left = (x < left ? x : left);
+                right = (x > right ? x : right);
+            }
         }
+    }
+    this->releaseGrid();
+
+    // Two lights of space around the words
+    for (int y = top - 2; y <= bottom + 2; y++)
+    {
+        for (int x = left - 2; x <= right + 2; x++)
+        {
+            if (x >= 0 && x < GARAGE_SIGN_WIDTH && y >= 0 && y < GARAGE_SIGN_HEIGHT)
+            {
+                popcornBox[y * GARAGE_SIGN_WIDTH + x] = true;
+            }
+        }
+    }
+    popcornReady = true;
+}
+
+// Note: Assumes Grid is already locked
+void GarageSign::popcornPut(int x, int y, RGBColor *color)
+{
+    if (x < 0 || y < 0 || x >= GARAGE_SIGN_WIDTH || y >= GARAGE_SIGN_HEIGHT || popcornBox[y * GARAGE_SIGN_WIDTH + x])
+    {
+        return;
+    }
+    getPixal(x, y)->set(color);
+}
+
+/*
+ * Moves every kernel one frame: seeds sit, pop, fly up and land on the bottom
+ */
+void GarageSign::stepPopcorn()
+{
+    int floor = GARAGE_SIGN_HEIGHT - 5;   // Just above the marquee
+
+    if (rand() % 100 < 45)
+    {
+        PopcornKernel k;
+        k.x = 6 + rand() % (GARAGE_SIGN_WIDTH - 12);
+        k.y = floor;
+        k.vx = ((rand() % 100) - 50) / 60.0;
+        k.vy = -(3.0 + (rand() % 100) / 80.0);
+        k.age = 0;
+        k.popAt = 3 + rand() % 4;
+        k.landed = 0;
+        kernels.push_back(k);
+    }
+
+    for (unsigned int i = 0; i < kernels.size(); i++)
+    {
+        PopcornKernel &k = kernels[i];
+        k.age++;
+        if (k.age < k.popAt)
+        {
+            continue;   // Still a seed
+        }
+        if (k.landed)
+        {
+            k.landed++;
+            continue;
+        }
+        k.x += k.vx;
+        k.y += k.vy;
+        k.vy += 0.18;   // Gravity
+        if (k.y >= floor && k.vy > 0)
+        {
+            k.y = floor;
+            k.landed = 1;
+        }
+    }
+
+    // Landed kernels sit for a second, then go
+    for (unsigned int i = 0; i < kernels.size(); )
+    {
+        if (kernels[i].landed > 20 || kernels[i].x < -5 || kernels[i].x > GARAGE_SIGN_WIDTH + 5)
+        {
+            kernels.erase(kernels.begin() + i);
+        }
+        else
+        {
+            i++;
+        }
+    }
+}
+
+// Note: Assumes Grid is already locked
+void GarageSign::drawPopcornKernel(PopcornKernel &k)
+{
+    static const int puff[][2] = {{0,-1},{1,-1},{-1,0},{0,0},{1,0},{2,0},{-1,1},{0,1},{1,1},{0,2}};
+    int x = (int) k.x;
+    int y = (int) k.y;
+
+    if (k.age < k.popAt)
+    {
+        // An orange seed
+        popcornPut(x, y, RGBColor::ORANGE);
+        popcornPut(x + 1, y, RGBColor::ORANGE);
+    }
+    else if (k.age < k.popAt + 2)
+    {
+        // POP!
+        for (int i = -3; i <= 3; i++)
+        {
+            popcornPut(x + i, y, RGBColor::WHITE);
+            popcornPut(x, y + i, RGBColor::WHITE);
+        }
+        popcornPut(x - 2, y - 2, RGBColor::YELLOW);
+        popcornPut(x + 2, y - 2, RGBColor::YELLOW);
+        popcornPut(x - 2, y + 2, RGBColor::YELLOW);
+        popcornPut(x + 2, y + 2, RGBColor::YELLOW);
+    }
+    else
+    {
+        // A puffy white kernel with a buttery middle
+        for (unsigned int i = 0; i < sizeof(puff) / sizeof(puff[0]); i++)
+        {
+            popcornPut(x + puff[i][0], y + puff[i][1], RGBColor::WHITE);
+        }
+        popcornPut(x, y, RGBColor::YELLOW);
+    }
+}
+
+/*
+ * Theater marquee: 2x2 bulbs around the edge, chasing clockwise.
+ * Note: Assumes Grid is already locked
+ */
+void GarageSign::drawMarquee(int step, RGBColor *a, RGBColor *b)
+{
+    int spacing = 6;
+    int across = GARAGE_SIGN_WIDTH / spacing;
+    int down = GARAGE_SIGN_HEIGHT / spacing;
+    int total = 2 * (across + down);
+
+    for (int n = 0; n < total; n++)
+    {
+        RGBColor *c = ((n + step) % 3 == 0) ? RGBColor::BLACK : (((n + step) / 3) % 2 ? a : b);
+        int x, y;
+        if (n < across)                          // Top, left to right
+        {
+            x = n * spacing + 2;
+            y = 0;
+        }
+        else if (n < across + down)              // Right side, down
+        {
+            x = GARAGE_SIGN_WIDTH - 2;
+            y = (n - across) * spacing + 2;
+        }
+        else if (n < 2 * across + down)          // Bottom, right to left
+        {
+            x = (2 * across + down - 1 - n) * spacing + 2;
+            y = GARAGE_SIGN_HEIGHT - 2;
+        }
+        else                                     // Left side, up
+        {
+            x = 0;
+            y = (total - 1 - n) * spacing + 2;
+        }
+        setBackground(c, x, y, x + 2, y + 2);
+    }
+}
+
+/*
+ * FREE POPCORN TONIGHT in steady letters, with a chasing marquee around
+ * the edge and kernels popping above and below the words. One call is
+ * 1.5 seconds; the kernels carry over between calls so the popcorn
+ * window looks like one animation.
+ */
+void GarageSign::showPopcorn()
+{
+    std::string FREE = "FREE POPCORN TONIGHT";
+    sprintf(message, "Popping: %s", FREE.c_str());
+
+    if (!popcornReady)
+    {
+        setupPopcorn();
+    }
+    // Starting fresh (not straight after the last call)
+    if (time(NULL) - popcornLast > 2)
+    {
+        kernels.clear();
+    }
+
+    for (int frame = 0; frame < 30; frame++)
+    {
+        stepPopcorn();
+
         this->lockGrid();
-        setBackground(RGBColor::DARKGREEN, 0, 0, GARAGE_SIGN_WIDTH, GARAGE_SIGN_HEIGHT);
-        this->writeTextNew(color,10,15, FREE,false, 26);
+        for (int pos = 0; pos < GARAGE_PIXELS; pos++)
+        {
+            pixals[pos]->set(popcornText[pos*3], popcornText[pos*3+1], popcornText[pos*3+2]);
+        }
+        for (unsigned int i = 0; i < kernels.size(); i++)
+        {
+            drawPopcornKernel(kernels[i]);
+        }
+        drawMarquee(popcornStep / 2, RGBColor::RED, RGBColor::WHITE);
         this->releaseGrid();
-        gridSleep(0.5);
+
+        popcornStep++;
+        popcornLast = time(NULL);
+        gridSleep(0.05);
     }
 }
 

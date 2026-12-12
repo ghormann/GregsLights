@@ -8,9 +8,19 @@
 #include "GenericGrid.h"
 #include "GregMQTT.h"
 #include <atomic>
+#include <vector>
+#include <ctime>
 #define GARAGE_SIGN_WIDTH ((32*11))
 #define GARAGE_SIGN_HEIGHT ((16*3))
 #define GARAGE_PIXELS ((GARAGE_SIGN_WIDTH) * (GARAGE_SIGN_HEIGHT))
+
+struct PopcornKernel
+{
+    double x, y, vx, vy;
+    int age;        // frames since it appeared
+    int popAt;      // frame it pops
+    int landed;     // frames sitting on the bottom
+};
 
 class GarageSign: public GenericGrid, public PowerCallbackInterface
 {
@@ -29,6 +39,11 @@ public:
 private:
     void showPower();
     void showPopcorn();
+    void setupPopcorn();
+    void stepPopcorn();
+    void drawPopcornKernel(PopcornKernel &k);
+    void popcornPut(int x, int y, RGBColor *color);
+    void drawMarquee(int step, RGBColor *a, RGBColor *b);
     void showTextNumber();
     void showPowerToday();
     void showPowerTodayVideo();
@@ -47,6 +62,13 @@ private:
     double kwh;
     RGBLight *pixals[GARAGE_SIGN_WIDTH * GARAGE_SIGN_HEIGHT];
     RGBLight *board[ GARAGE_SIGN_WIDTH * GARAGE_SIGN_HEIGHT];
+    // Popcorn: text drawn once, then kernels pop behind it
+    bool popcornReady;
+    bool popcornBox[GARAGE_SIGN_WIDTH * GARAGE_SIGN_HEIGHT];
+    unsigned char popcornText[GARAGE_SIGN_WIDTH * GARAGE_SIGN_HEIGHT * 3];
+    std::vector<PopcornKernel> kernels;
+    int popcornStep;
+    time_t popcornLast;
 
 };
 
