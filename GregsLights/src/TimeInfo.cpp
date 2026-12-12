@@ -108,19 +108,19 @@ void TimeInfo::tick()
 
 int TimeInfo::getHourOfDay()
 {
-    time(&t_now);
+    tick();     // Refresh tm_now, or this is as old as the last tick()
     return tm_now->tm_hour;
 }
 
 int TimeInfo::getSecondsOfDay()
 {
-    time(&t_now);
+    tick();     // Refresh tm_now, or this is as old as the last tick()
     return tm_now->tm_sec;
 }
 
 int TimeInfo::getMinuteOfDay()
 {
-    time(&t_now);
+    tick();     // Refresh tm_now, or this is as old as the last tick()
     return tm_now->tm_min;
 }
 
