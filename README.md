@@ -35,6 +35,16 @@ Build from Make file using
 | `-y` | Show New Year mode |
 | `-l` | Plain console (log) mode: prints changed display values to stdout instead of using ncurses |
 
+### Environment Variables ###
+
+These are for testing and rehearsing. Leave them unset for the real show.
+
+| Variable | Description |
+|----------|-------------|
+| `GREGSLIGHTS_TARGET_IN` | Moves "midnight" to this many seconds from now, to rehearse the midnight show and anything else timed from it. For example, `GREGSLIGHTS_TARGET_IN=160 ./GregsLights -t` runs the whole midnight show in about 6 minutes. While running, the MQTT topic `/christmas/clock/setTargetIn` does the same (payload: seconds; `OFF` goes back to the real time). |
+| `GREGSLIGHTS_SANTA_GAP` | Seconds between Santa tracker messages (normally 240). For example, `GREGSLIGHTS_TARGET_IN=7200 GREGSLIGHTS_SANTA_GAP=30 ./GregsLights -t` shows one about every 30 seconds. |
+| `GREGSLIGHTS_SNOWMAN` | Keeps one snowman character up (by name, for example `"The Grinch"`) instead of following votes, and has it do its signature move as often as the cool-down allows (about every third move). The midnight show still swaps in the plain snowman from T−95. |
+
 ### Contributions ###
 
 * Huge thanks to the xLights team (https://github.com/smeighan/xLights).  Much of the Serial port and E131 Level code is modeled after their design.
