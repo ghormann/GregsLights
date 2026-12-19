@@ -250,6 +250,9 @@ void RenderTimer::Notify()
     */
 }
 
+// Gap above everything, so the clock isn't against the top of the window
+#define DISPLAY_TOP 3
+
 void drawGrid(int xoffset, int yoffset, int pixSpacing, GenericGrid * grid)
 {
     int height = grid->getGridHeight();
@@ -264,7 +267,7 @@ void drawGrid(int xoffset, int yoffset, int pixSpacing, GenericGrid * grid)
             float green = ((float)pix->getGreen()) / 100;
             float blue = ((float)pix->getBlue()) / 100;
             int basePosX = i * pix2X + xoffset + pixSpacing;
-            int basePosY = pixSpacing + j*pixSpacing*2 + yoffset;
+            int basePosY = pixSpacing + j*pixSpacing*2 + yoffset + DISPLAY_TOP;
             glColor4f(red, green, blue, 1);
             glBegin(GL_QUADS);
 
@@ -321,7 +324,7 @@ void BasicGLPane::render( wxPaintEvent& evt )
         for (int i = 0; i  < 43; i++)
         {
             int x = 5 + (CLOCK_DIGITS-digit) * 60 + digitX[i]*6;
-            int y = 0 + digitY[i] * 6;
+            int y = DISPLAY_TOP + digitY[i] * 6;
 
             RGBLight *pix = model->getClock()->getPixel(digit,i);
             float red = ((float)pix->getRed())  / 100;

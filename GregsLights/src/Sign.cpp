@@ -503,16 +503,38 @@ void Sign::run()
     // Do what a sign should do
     //
     int numSeconds = timeInfo->getSecondsUntil();
+    MidnightPhase phase = timeInfo->getMidnightPhase();
 
-    if (numSeconds < 33 && numSeconds > 0)
+    if (phase == MIDNIGHT_READY || phase == MIDNIGHT_COUNT)
     {
-        countdown();
+        sprintf(message, "Midnight Countdown");
+        this->sendStatus();
+        MidnightLayout layout = {0, 17, 1, 18, 14, 3, 1, true};
+        midnightCountdown(layout);
     }
-    else if (numSeconds > 32 && numSeconds  <80)
+    else if (phase == MIDNIGHT_CELEBRATE && celebratedFor != timeInfo->getTimeAtSecondsUntil(0))
     {
+        celebratedFor = timeInfo->getTimeAtSecondsUntil(0);
+        sprintf(message, "Midnight!");
+        this->sendStatus();
+        for (int i = 0; i < 3; i++)
+        {
+            scrollMerry();
+        }
+    }
+    else if (numSeconds > MIDNIGHT_READY_SECONDS + 16 && numSeconds <= MIDNIGHT_READY_SECONDS + 30)
+    {
+        // Takes about 15 seconds, so it's done before the countdown starts
         scrollText(RGBColor::WHITE, RGBColor::BLACK, "READY TO COUNT LOUD?", textSpeed);
         sprintf(message, "Ready to Count?");
         this->sendStatus();
+    }
+    else if (numSeconds > MIDNIGHT_READY_SECONDS && numSeconds <= MIDNIGHT_READY_SECONDS + 16)
+    {
+        // Too close to start anything else
+        setDummyBackground(RGBColor::BLACK);
+        setDisplayPosition(0,0);
+        gridSleep(0.2);
     }
     else
     {
@@ -523,6 +545,11 @@ void Sign::run()
             snprintf(message, sizeof(message), "%s", full_message.c_str());
             this->sendStatus();
             scrollText(RGBColor::getRandom(), RGBColor::BLACK, (char *)full_message.c_str(), textSpeed);
+            int until = timeInfo->getSecondsUntil();
+            if (until > 0 && until <= MIDNIGHT_READY_SECONDS + 30)
+            {
+                break;  // The rest wait until after the countdown
+            }
             nextName = this->mqtt->getNextName();
         }
         setDummyBackground(RGBColor::BLACK);

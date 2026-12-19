@@ -733,6 +733,22 @@ void GarageSign::run()
     {
         int secondsOfMinute = timeInfo->getSecondsOfDay();
         //printf("Num Seconds: %d\n", secondsOfMinute);
+        MidnightPhase phase = timeInfo->getMidnightPhase();
+        if (phase == MIDNIGHT_READY)
+        {
+            showMidnightReady();
+            return;
+        }
+        if (phase == MIDNIGHT_COUNT)
+        {
+            showMidnightCount();
+            return;
+        }
+        if (phase == MIDNIGHT_CELEBRATE)
+        {
+            showFireworks();
+            return;
+        }
 
         // About to hit (or just hit) a milestone number on the clock
         int milestone = timeInfo->getNextMilestone(30);
@@ -975,4 +991,262 @@ void GarageSign::test()
     //showPower();
     sleep(2);
 
+}
+
+/*
+ * Draws text once with TrueType (too slow to do every frame) and keeps how
+ * lit each light is, so frames can put it on top in any color
+ */
+void GarageSign::setMidnightText(const std::string &text, int fontSize, int y)
+{
+    char key[200];
+    snprintf(key, sizeof(key), "%s/%d/%d", text.c_str(), fontSize, y);
+    if (midnightTextKey == key)
+        return;
+    midnightTextKey = key;
+
+    this->lockGrid();
+    setBackground(RGBColor::BLACK);
+    if (!text.empty())
+        writeCentered(RGBColor::WHITE, y, text, fontSize);
+    for (int pos = 0; pos < GARAGE_PIXELS; pos++)
+    {
+        midnightText[pos] = pixals[pos]->getRed();   // Bulbs stop at 100
+    }
+    this->releaseGrid();
+}
+
+/*
+ * The text from setMidnightText() on top of whatever is drawn
+ * Note: Assumes Grid is already locked
+ */
+void GarageSign::drawMidnightText(RGBColor *color)
+{
+    for (int pos = 0; pos < GARAGE_PIXELS; pos++)
+    {
+        int lit = midnightText[pos];
+        if (lit > 0)
+        {
+            pixals[pos]->set(color->getRed() * lit / 100, color->getGreen() * lit / 100, color->getBlue() * lit / 100);
+        }
+    }
+}
+
+/*
+ * The fuse burns along the bottom towards a firecracker while we get
+ * everyone ready to count
+ */
+void GarageSign::showMidnightReady()
+{
+    const int crackerWidth = 32, crackerHeight = 24, fuseY = 37;
+    int crackerX = GARAGE_SIGN_WIDTH - crackerWidth - 2;
+    char line[80];
+
+    while (timeInfo->getMidnightPhase() == MIDNIGHT_READY)
+    {
+        double until = timeInfo->getSecondsUntilExact();
+        if (until > MIDNIGHT_COUNT_SECONDS + 35)
+            snprintf(line, sizeof(line), "Get ready to count down from %d!", MIDNIGHT_COUNT_SECONDS);
+        else
+            snprintf(line, sizeof(line), "Count with us... nice and LOUD!");
+        setMidnightText(line, 22, 0);
+        snprintf(message, sizeof(message), "Midnight: Get Ready (%d)", timeInfo->getSecondsUntil());
+
+        this->lockGrid();
+        setBackground(RGBColor::BLACK);
+        drawMidnightText(RGBColor::WHITE);
+        drawFuse(4, crackerX - 1, fuseY, 4, fuseBurnt(until));
+        drawFirecracker(crackerX, fuseY, crackerWidth, crackerHeight);
+        this->releaseGrid();
+        gjhSleep(0.04);
+    }
+}
+
+/*
+ * A huge number for each second. Like the sign and the large grid, it
+ * flashes in when the clock changes, then a ring of its color grows out.
+ */
+void GarageSign::showMidnightCount()
+{
+    while (timeInfo->getMidnightPhase() == MIDNIGHT_COUNT)
+    {
+        double until = timeInfo->getSecondsUntilExact();
+        int n = (int) ceil(until);
+        if (n < 1)
+            n = 1;
+        double frac = n - until;   // 0 right when the number changes
+        RGBColor *color = countdownColor(n);
+        setMidnightText(std::to_string(n), 60, 3);
+        snprintf(message, sizeof(message), "Midnight: %d", n);
+
+        this->lockGrid();
+        if (frac < 0.12)
+        {
+            setBackground(color);
+            drawMidnightText(RGBColor::BLACK);
+        }
+        else
+        {
+            setBackground(RGBColor::BLACK);
+            // Starts just outside the number
+            double radius = getTextWidthNew(std::to_string(n), 60) / 2 + 4 + (frac - 0.12) * GARAGE_SIGN_WIDTH / 2;
+            drawCircle(GARAGE_SIGN_WIDTH / 2, GARAGE_SIGN_HEIGHT / 2, radius, color);
+            drawCircle(GARAGE_SIGN_WIDTH / 2, GARAGE_SIGN_HEIGHT / 2, radius - 3, RGBColor::BLACK);
+            drawMidnightText(color);
+        }
+        this->releaseGrid();
+        gjhSleep(0.03);
+    }
+}
+
+/*
+ * Zero! Fireworks across the whole sign, with the greeting on top
+ */
+void GarageSign::showFireworks()
+{
+    RGBColor *greetingColors[] = {RGBColor::RED, RGBColor::GREEN};
+    bool newYear = timeInfo->isNewYears();
+    std::string greeting = (newYear ? "HAPPY NEW YEAR!" : "MERRY CHRISTMAS!");
+    std::string second = (newYear ? "Welcome to " + std::to_string(timeInfo->getNextYear()) + "!"
+                          : "Thanks for counting with us!");
+    int frame = 0;
+
+    // Start with a sky full
+    fireworks.clear();
+    burstFirework(60, 16, 60);
+    burstFirework(176, 12, 80);
+    burstFirework(292, 18, 60);
+
+    while (timeInfo->getMidnightPhase() == MIDNIGHT_CELEBRATE)
+    {
+        double since = -timeInfo->getSecondsUntilExact();
+        snprintf(message, sizeof(message), "Midnight: Fireworks");
+
+        // A new rocket every half second or so
+        if (frame % 12 == 0 || rand() % 25 == 0)
+            launchRocket();
+        stepFireworks();
+
+        // The greeting after the first bursts, then swap every 6 seconds
+        bool first = ((int)(since / 6) % 2 == 0);
+        if (since < 1.2)
+            setMidnightText("", 30, 0);
+        else if (first)
+            setMidnightText(greeting, 28, 12);   // Leaves room around it for the fireworks
+        else
+            setMidnightText(second, 26, 9);
+
+        this->lockGrid();
+        setBackground(RGBColor::BLACK);
+        drawFireworks();
+        drawMidnightText(first ? greetingColors[(int) since % 2] : RGBColor::WHITE);
+        this->releaseGrid();
+
+        frame++;
+        gjhSleep(0.04);
+    }
+    fireworks.clear();
+}
+
+/*
+ * A rocket from the bottom that bursts near the top
+ */
+void GarageSign::launchRocket()
+{
+    Firework f;
+    f.x = 10 + rand() % (GARAGE_SIGN_WIDTH - 20);
+    f.y = GARAGE_SIGN_HEIGHT - 1;
+    f.vx = (rand() % 61 - 30) / 100.0;
+    f.vy = -(1.1 + (rand() % 50) / 100.0);
+    f.age = 0;
+    f.life = 80;
+    f.color = RGBColor::ORANGE;
+    f.rocket = true;
+    fireworks.push_back(f);
+}
+
+void GarageSign::burstFirework(double x, double y, int count)
+{
+    RGBColor *colors[] = {RGBColor::RED, RGBColor::GREEN, RGBColor::BLUE, RGBColor::YELLOW,
+                          RGBColor::PURPLE, RGBColor::ORANGE, RGBColor::WHITE};
+    RGBColor *a = colors[rand() % 7];
+    RGBColor *b = (rand() % 3 == 0 ? colors[rand() % 7] : a);   // Some are two colors
+    for (int i = 0; i < count; i++)
+    {
+        double angle = (rand() % 628) / 100.0;
+        double speed = 0.35 + (rand() % 90) / 100.0;
+        Firework f;
+        f.x = x;
+        f.y = y;
+        f.vx = speed * cos(angle);
+        f.vy = speed * sin(angle);
+        f.age = 0;
+        f.life = 25 + rand() % 16;
+        f.color = (i % 2 ? a : b);
+        f.rocket = false;
+        fireworks.push_back(f);
+    }
+}
+
+void GarageSign::stepFireworks()
+{
+    std::vector<Firework> next;
+    std::vector<std::pair<double, double>> bursts;
+    for (auto &f : fireworks)
+    {
+        f.x += f.vx;
+        f.y += f.vy;
+        f.age++;
+        if (f.rocket)
+        {
+            f.vy += 0.03;
+            if (f.vy > -0.15)
+            {
+                bursts.push_back({f.x, f.y});   // Top of its climb
+                continue;
+            }
+        }
+        else
+        {
+            f.vx *= 0.95;
+            f.vy = f.vy * 0.95 + 0.015;
+        }
+        if (f.age < f.life)
+            next.push_back(f);
+    }
+    fireworks.swap(next);
+    for (auto &b : bursts)
+        burstFirework(b.first, b.second, 40 + rand() % 30);
+}
+
+/*
+ * Note: Assumes Grid is already locked
+ */
+void GarageSign::drawFireworks()
+{
+    for (auto &f : fireworks)
+    {
+        int x = (int) round(f.x), y = (int) round(f.y);
+        if (f.rocket)
+        {
+            // Bright head with a short tail
+            putPixel(x, y, RGBColor::WHITE);
+            putPixel((int) round(f.x - f.vx * 2), (int) round(f.y - f.vy * 2), RGBColor::ORANGE);
+            putPixel((int) round(f.x - f.vx * 4), (int) round(f.y - f.vy * 4), RGBColor::ORANGE);
+            continue;
+        }
+
+        // Bright, then fades and twinkles out at the end
+        double fade = (f.age < f.life * 0.6 ? 1.0 : 1.0 - (f.age - f.life * 0.6) / (f.life * 0.4));
+        if (fade < 0.3 && rand() % 2 == 0)
+            continue;
+        if (f.age > f.life * 0.6 && rand() % 5 == 0)
+        {
+            putPixel(x, y, RGBColor::WHITE);
+            continue;
+        }
+        fade = (fade < 0.4 ? 0.4 : fade);
+        RGBColor c((int)(f.color->getRed() * fade), (int)(f.color->getGreen() * fade), (int)(f.color->getBlue() * fade));
+        putPixel(x, y, &c);
+    }
 }

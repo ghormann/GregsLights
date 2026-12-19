@@ -63,6 +63,7 @@ class Sign: public GenericGrid
         std::map<std::string, int> nameVisits;
         int nameVisitsDay = -1;
         time_t lastMilestoneAnnounce = 0;
+        time_t celebratedFor = 0;   /* Midnight we last celebrated, so it happens once */
         CountdownClock *clock;
         GregMQTT *mqtt;
         char useMap[SIGN_OPTIONS];

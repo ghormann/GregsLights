@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw
 
 # Matches preview.cpp: yard width and height in inches
 W = 47 * 2 + 24 * 4 + 96 * 2
-H = 95 + 16
+H = 48 * 2 + 16  # Splash grids (96") are an inch taller than the snowmen
 
 
 def main():

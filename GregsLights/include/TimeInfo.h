@@ -6,6 +6,24 @@
 /* How long the clock, sign and garage celebrate after hitting a milestone */
 #define MILESTONE_CELEBRATE_SECONDS 15
 
+/*
+ * The midnight show, in seconds until the clock hits zero, so it works the
+ * same for Christmas and New Year's and can be rehearsed by moving the
+ * target (GREGSLIGHTS_TARGET_IN or /christmas/clock/setTargetIn).
+ */
+#define MIDNIGHT_READY_SECONDS 90       /* Large grid, sign and garage: "get ready" with a burning fuse */
+#define MIDNIGHT_COUNT_SECONDS 15       /* Everything counts down together from here */
+#define MIDNIGHT_TRUCE_SECONDS 60       /* Snowmen stop fighting */
+#define MIDNIGHT_CELEBRATE_SECONDS 60   /* Celebrating after zero */
+
+enum MidnightPhase
+{
+    MIDNIGHT_NONE,
+    MIDNIGHT_READY,         /* MIDNIGHT_READY_SECONDS down to MIDNIGHT_COUNT_SECONDS+1 */
+    MIDNIGHT_COUNT,         /* MIDNIGHT_COUNT_SECONDS down to 1 */
+    MIDNIGHT_CELEBRATE      /* The first MIDNIGHT_CELEBRATE_SECONDS after zero */
+};
+
 
 class TimeInfo
 {
@@ -33,6 +51,14 @@ public:
     int getNextMilestone(int withinSeconds);
     int getRecentMilestone(int secondsUntil, int withinSeconds);
     time_t getTimeAtSecondsUntil(int seconds);
+    double getSecondsUntilExact();
+    int getSecondsPast();
+    MidnightPhase getMidnightPhase();
+    void setTargetIn(int seconds);
+    void clearTarget();
+    int getTargetOverride();
+    static double now();
+    static void setClock(double (*clock)());
 protected:
     void tick();
 private:
@@ -49,6 +75,8 @@ private:
     bool noShow;
     bool debug;
     int num_seconds;
+    time_t targetOverride;          /* Fake midnight for testing, 0 when not set */
+    static double (*clock)();       /* Where the time comes from (the preview fakes it) */
 };
 
 #endif // TIMEINFO_H

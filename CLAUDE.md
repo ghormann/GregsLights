@@ -16,6 +16,7 @@ C++ (C++0x, pthreads) program that drives our Christmas display: the countdown c
 
 - **Ask before running any GregsLights binary.** It reads `~/greglights_config.json`, connects to the real MQTT broker and sends to the real light controllers.
 - Flags: `-t` skips the time check (runs outside show hours), `-d` is debug/test mode, `-y` is New Year mode, `-l` is plain console output.
+- `GREGSLIGHTS_TARGET_IN=120 ./GregsLights -t` moves "midnight" to 120 seconds from now, to rehearse the midnight show. While it runs, the MQTT topic `/christmas/clock/setTargetIn` does the same (payload: seconds; `OFF` goes back to the real time). Everything follows the moved midnight, including the count published on `/christmas/clock`.
 - `GREGSLIGHTS_SNOWMAN="The Grinch" ./GregsLights -t` keeps one snowman character up and does its signature move as often as the cool-down allows (every third move or so).
 - To check snowmen visuals without the network, use the preview tool: `GregsLights/tools/preview/preview.sh OUT MOVE [ARGS] [--character NAME]` writes `OUT.gif` at the real yard layout and real speed (run it with no MOVE to list the moves; `SHEET=8` also writes a numbered contact sheet of every frame). It compiles `Snowmen.cpp` with `usleep` renamed so every `write_data()`/`gjhSleep()` becomes a frame, and runs `Snowmen` with no MQTT (`mqtt == NULL` must keep working). Nothing is sent. For anything else (`GarageSign`, the sign), write a scratch program the same way: link the release objects against `E131Network("127.0.0.1", …)`/`DDPOutput("127.0.0.1", …)` (they only open a socket; nothing is sent unless a `NetworkCollection` thread is attached), read pixels back with `getPixal(x,y)->getRed()` (0–100), and use `#define private public` to reach internals.
 
@@ -27,6 +28,15 @@ C++ (C++0x, pthreads) program that drives our Christmas display: the countdown c
 - The small sign font (`writeTextSmall`) has **no digits**.
 - `writeTextNew` (TrueType, Liberation Sans) is used on the garage sign. Measure with `GenericGrid::getTextWidthNew()` to center or fit text. Don't use it on the 2" grids: the anti-aliased edges light at full brightness and blur letters together.
 - The sky grid uses `writeTextThin` (bitmap font, one-light strokes, 9 rows with descenders, measured with `getTextWidthThin()`). It is only 24px tall, so it holds one line or two (y = 2 and 13). Use `Snowmen::skyText()` / `skyLine()`: `skyText` splits into two lines, and text too long for two lines is shown in pages `SKY_TEXT_PAGE_SECONDS` apart. Keep new phrases to two lines of 96px so they don't need pages.
+
+## Midnight show
+
+Driven by seconds until zero (`TimeInfo::getMidnightPhase()`), so it works the same for Christmas and New Year's. The timings are the `MIDNIGHT_*` defines in `TimeInfo.h`.
+- T−90 to T−16: the large grid (otherwise run by another controller), the sign and the garage show "get ready" words while a fuse burns towards a firecracker (`GenericGrid::midnightCountdown()`, `GarageSign::showMidnightReady()`).
+- T−15 to T−1: all of them show the same number at the same moment, in the color from `GenericGrid::countdownColor()`.
+- Zero: garage fireworks (`showFireworks()`), the sign scrolls the greeting, and the large grid goes dark.
+- Snowmen: only short moves from `SNOWMEN_WIND_DOWN_SECONDS`, then a truce with white flags at T−60. They bob to the count, and the last snowballs meet over the sky at zero. Then fireworks, confetti from both cannons, and snow (`Snowmen::midnightShow()`).
+- Preview the snowmen part with `tools/preview/preview.sh OUT midnight [SECONDS]`, which runs on a fake clock.
 
 ## Snowmen yard geometry
 

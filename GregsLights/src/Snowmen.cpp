@@ -899,7 +899,10 @@ void Snowmen::run()
         }
         else if (timeinfo->isDisplayHours())
         {
-            do_it_snowmen();
+            if (midnightShowDue())
+                midnightShow();
+            else
+                do_it_snowmen();
         }
         else
         {
@@ -1863,7 +1866,7 @@ void Snowmen::cannonShot(int snowmen_pos)
     {
         // need to choose next right snowmen
         updateSnowmanFromMQTT();
-        publishMqtt(true); // Reset snowmen vote
+        publishMqtt(!forceSnowman); // Reset snowmen vote, unless we didn't use it
         snowmanStepCount = 0;
         signatureCount = 0;
         animationSpeed = who_right->speed;
@@ -1921,6 +1924,12 @@ void Snowmen::resetSnowmen(int pos) {
 
 void Snowmen::updateSnowmanFromMQTT()
 {
+    if (forceSnowman)
+    {
+        // Midnight: votes wait until it's over
+        who_right = availSnowman.at(0);
+        return;
+    }
     if (testCharacter != NULL || mqtt == NULL)
     {
         who_right = testCharacter;
@@ -1975,6 +1984,20 @@ void Snowmen::do_it_snowmen()
         fadeNoseBalls();
     }
 
+    // Getting close to midnight: nothing long that could run into the truce
+    double untilMidnight = timeinfo->getSecondsUntilExact();
+    bool windDown = (untilMidnight > 0 && untilMidnight <= SNOWMEN_WIND_DOWN_SECONDS);
+    if (untilMidnight > 0 && untilMidnight <= SNOWMEN_FORCE_SNOWMAN_SECONDS && !who_right->isPlainSnowman())
+    {
+        snowmanForMidnight();
+        return;
+    }
+    if (untilMidnight > 0 && untilMidnight <= SNOWMEN_LAST_MOVE_SECONDS)
+    {
+        midnightWait();
+        return;
+    }
+
     bool didSomething = true;
     bool characterMove = true;  /* False when just cleaning up the scene */
     int id = -1;
@@ -1983,7 +2006,7 @@ void Snowmen::do_it_snowmen()
      * Make sure the signature move happens early, then sometimes after that,
      * but never back to back: the long ones get old fast
      */
-    if (who_right->signature != SIG_NONE && movesSinceSignature >= SNOWMAN_SIGNATURE_COOLDOWN)
+    if (who_right->signature != SIG_NONE && movesSinceSignature >= SNOWMAN_SIGNATURE_COOLDOWN && !windDown)
     {
         int chance = (testCharacter != NULL ? 2 : SNOWMAN_SIGNATURE_CHANCE);
         if ((signatureCount == 0 && snowmanStepCount >= SNOWMAN_SIGNATURE_BY_MOVE)
@@ -1994,7 +2017,7 @@ void Snowmen::do_it_snowmen()
     }
 
     // A texted name gets the next throw dedicated to it
-    if (mqtt != NULL && mqtt->hasSnowmanName())
+    if (mqtt != NULL && mqtt->hasSnowmanName() && !windDown)
     {
         id = 16;
     }
@@ -2014,6 +2037,11 @@ void Snowmen::do_it_snowmen()
                 id = -1;
             }
         }
+        // The cannons are long
+        if (windDown && (id == 10 || id == 11))
+        {
+            id = -1;
+        }
     }
 
     // Buddy eats everything thrown at him
@@ -2023,7 +2051,7 @@ void Snowmen::do_it_snowmen()
     }
 
     int stepLimit = (mqtt != NULL && mqtt->hasSnowmanVote()) ? SNOWMAN_STEPS_VOTE_WAITING : SNOWMAN_STEPS;
-    if (snowmanStepCount >= stepLimit)
+    if (snowmanStepCount >= stepLimit && !windDown)
     {
         cannonShot(SNOWMAN_LEFT);
         // Need to return, other wise something invalid can occur
@@ -2640,6 +2668,54 @@ void Snowmen::armFollowThrough(int pos, int frame)
 }
 
 /*
+ * Positions a ball goes through, one per frame, on a smooth path through
+ * the waypoints (yard inches)
+ */
+static std::vector<std::pair<double, double>> flightFrames(const std::vector<std::pair<double, double>> &way)
+{
+    // Catmull-Rom spline through the waypoints, sampled finely
+    std::vector<std::pair<double, double>> path;
+    int n = way.size();
+    for (int i = 0; i < n - 1; i++)
+    {
+        auto p0 = way[i > 0 ? i - 1 : 0], p1 = way[i], p2 = way[i + 1], p3 = way[i + 2 < n ? i + 2 : n - 1];
+        for (int k = 0; k < 60; k++)
+        {
+            double t = k / 60.0, t2 = t * t, t3 = t2 * t;
+            double x = 0.5 * (2*p1.first + (-p0.first + p2.first)*t + (2*p0.first - 5*p1.first + 4*p2.first - p3.first)*t2
+                              + (-p0.first + 3*p1.first - 3*p2.first + p3.first)*t3);
+            double y = 0.5 * (2*p1.second + (-p0.second + p2.second)*t + (2*p0.second - 5*p1.second + 4*p2.second - p3.second)*t2
+                              + (-p0.second + 3*p1.second - 3*p2.second + p3.second)*t3);
+            path.push_back({x, y});
+        }
+    }
+    path.push_back(way[n - 1]);
+
+    // Walk it at a constant speed. Distance is measured along whichever
+    // direction it is mostly moving, so on the 2" grids it moves exactly
+    // one light every frame (straight-line distance left some frames
+    // rounding to no movement, then a jump).
+    std::vector<std::pair<double, double>> frames;
+    frames.push_back(path[0]);
+    double carried = 0;
+    for (size_t i = 1; i < path.size(); i++)
+    {
+        double seg = fmax(fabs(path[i].first - path[i-1].first), fabs(path[i].second - path[i-1].second));
+        carried += seg;
+        while (carried >= FLIGHT_STEP)
+        {
+            carried -= FLIGHT_STEP;
+            double back = (seg > 0 ? carried / seg : 0);
+            frames.push_back({path[i].first - (path[i].first - path[i-1].first) * back,
+                              path[i].second - (path[i].second - path[i-1].second) * back});
+        }
+    }
+    frames.push_back(path.back());
+
+    return frames;
+}
+
+/*
  * One flight from (x0,y0) to (x1,y1) in yard inches, peaking at apexY
  * over the middle of the sky. Lights only exist inside the grids, and
  * the sky is the only grid between the splash grids, so the ball has to
@@ -2680,44 +2756,7 @@ void Snowmen::ballFlight(int thrower, double x0, double y0, double x1, double y1
     }
     way.push_back({x1, y1});
 
-    // Catmull-Rom spline through the waypoints, sampled finely
-    std::vector<std::pair<double, double>> path;
-    int n = way.size();
-    for (int i = 0; i < n - 1; i++)
-    {
-        auto p0 = way[i > 0 ? i - 1 : 0], p1 = way[i], p2 = way[i + 1], p3 = way[i + 2 < n ? i + 2 : n - 1];
-        for (int k = 0; k < 60; k++)
-        {
-            double t = k / 60.0, t2 = t * t, t3 = t2 * t;
-            double x = 0.5 * (2*p1.first + (-p0.first + p2.first)*t + (2*p0.first - 5*p1.first + 4*p2.first - p3.first)*t2
-                              + (-p0.first + 3*p1.first - 3*p2.first + p3.first)*t3);
-            double y = 0.5 * (2*p1.second + (-p0.second + p2.second)*t + (2*p0.second - 5*p1.second + 4*p2.second - p3.second)*t2
-                              + (-p0.second + 3*p1.second - 3*p2.second + p3.second)*t3);
-            path.push_back({x, y});
-        }
-    }
-    path.push_back(way[n - 1]);
-
-    // Walk it at a constant speed. Distance is measured along whichever
-    // direction it is mostly moving, so on the 2" grids it moves exactly
-    // one light every frame (straight-line distance left some frames
-    // rounding to no movement, then a jump).
-    std::vector<std::pair<double, double>> frames;
-    frames.push_back(path[0]);
-    double carried = 0;
-    for (size_t i = 1; i < path.size(); i++)
-    {
-        double seg = fmax(fabs(path[i].first - path[i-1].first), fabs(path[i].second - path[i-1].second));
-        carried += seg;
-        while (carried >= FLIGHT_STEP)
-        {
-            carried -= FLIGHT_STEP;
-            double back = (seg > 0 ? carried / seg : 0);
-            frames.push_back({path[i].first - (path[i].first - path[i-1].first) * back,
-                              path[i].second - (path[i].second - path[i-1].second) * back});
-        }
-    }
-    frames.push_back(path.back());
+    std::vector<std::pair<double, double>> frames = flightFrames(way);
 
     int count = frames.size();
     double prevX = 0, prevY = 0;
@@ -3436,3 +3475,497 @@ char * Snowmen::getMessageWho()
 }
 
 
+
+/*
+ * Midnight show (see MidnightPhase in TimeInfo.h)
+ *
+ * From MIDNIGHT_TRUCE_SECONDS the snowmen stop fighting and wave white
+ * flags. For the last MIDNIGHT_COUNT_SECONDS they bob and shout each
+ * number with the sky, then both throw one last snowball that meets the
+ * other over the middle of the sky right at zero and bursts into
+ * fireworks. Then both cannons fire confetti (everybody wins) and it
+ * snows while they wave. Everything is worked out from the clock, so it
+ * stays in step with the sign, the garage and the large grid.
+ */
+#define MIDNIGHT_FRAME 0.04
+#define MIDNIGHT_THROW_FRAME 0.025      /* Smoother while the last snowballs fly */
+#define MIDNIGHT_MEET_X (SNOWMEN_WIDTH + SPLASH_GRID_WIDTH*2 + SKY_GRID_WIDTH)  /* Middle of the sky */
+#define MIDNIGHT_MEET_Y (-2)
+#define MIDNIGHT_GREETING_SECONDS 6     /* Fireworks fill the sky, then it says Merry Christmas */
+#define MIDNIGHT_CANNON_SECONDS 21      /* Cannons drop in */
+#define MIDNIGHT_FIRE_SECONDS 23        /* ...and fire confetti */
+#define MIDNIGHT_SNOW_SECONDS 33        /* Cannons gone, snow starts */
+
+/*
+ * Time for the truce (once for each midnight)
+ */
+bool Snowmen::midnightShowDue()
+{
+    double until = timeinfo->getSecondsUntilExact();
+    return until > 0 && until <= MIDNIGHT_TRUCE_SECONDS
+           && midnightShownFor != timeinfo->getTimeAtSecondsUntil(0);
+}
+
+/*
+ * Picture characters have no arms
+ */
+bool Snowmen::canThrow(int pos)
+{
+    return pos == SNOWMAN_LEFT || who_right->pic == NULL;
+}
+
+/*
+ * A plain snowman does the countdown: cannon whoever else is up. Votes
+ * are left waiting for after midnight.
+ */
+void Snowmen::snowmanForMidnight()
+{
+    forceSnowman = true;
+    cannonShot(SNOWMAN_LEFT);
+    forceSnowman = false;
+}
+
+/*
+ * Just before the truce: clean up the yard, then wait
+ */
+bool Snowmen::midnightWait()
+{
+    strcpy(message2, "Waiting for midnight");
+    if (noseBalls[SNOWMAN_LEFT] > 0 || noseBalls[SNOWMAN_RIGHT] > 0)
+        fadeNoseBalls();
+    else if (groundSnowLevel[SNOWMAN_LEFT] > 0 || groundSnowLevel[SNOWMAN_RIGHT] > 0)
+        fadeSnow();
+    else if (!hatStatus[SNOWMAN_LEFT])
+        placeHatBack(SNOWMAN_LEFT);
+    else if (!hatStatus[SNOWMAN_RIGHT])
+        placeHatBack(SNOWMAN_RIGHT);
+    else
+    {
+        write_data(0.1);
+        return false;
+    }
+    return true;
+}
+
+void Snowmen::midnightShow()
+{
+    midnightShownFor = timeinfo->getTimeAtSecondsUntil(0);
+    snprintf(message_who, sizeof(message_who), "%s", who_right->name.c_str());
+
+    // Normally done before the truce, but we may have come in late
+    if (!who_right->isPlainSnowman())
+        snowmanForMidnight();
+    while (midnightWait())
+        ;
+    getSkyGrid()->setBackground(RGBColor::BLACK);
+
+    // The last snowballs: up from each hand, into the sky inside the
+    // visible band (see ballFlight), meeting over the middle
+    std::vector<std::pair<double, double>> balls[2];
+    balls[SNOWMAN_LEFT] = flightFrames({{41, 17}, {SNOWMEN_WIDTH + SPLASH_GRID_WIDTH*2, 10},
+        {MIDNIGHT_MEET_X, MIDNIGHT_MEET_Y}});
+    balls[SNOWMAN_RIGHT] = flightFrames({{YARD_RIGHT_X + SNOWMEN_WIDTH - 1 - 41, 17},
+        {SNOWMEN_WIDTH + SPLASH_GRID_WIDTH*2 + SKY_GRID_WIDTH*2, 10}, {MIDNIGHT_MEET_X, MIDNIGHT_MEET_Y}});
+
+    while (true)
+    {
+        double until = timeinfo->getSecondsUntilExact();
+        if (until <= 0)
+            break;
+        lockSnowmen();
+        if (until > MIDNIGHT_COUNT_SECONDS)
+            truceFrame(until);
+        else
+            countdownFrame(until, balls);
+        releaseSnowmen();
+        write_data(until <= SNOWMEN_LAST_THROW_SECONDS ? MIDNIGHT_THROW_FRAME : MIDNIGHT_FRAME);
+    }
+
+    celebrateMidnight();
+}
+
+/*
+ * White flags and the sky getting everyone ready
+ * Note: Assumes snowmen are locked
+ */
+void Snowmen::truceFrame(double until)
+{
+    char from[40];
+    snprintf(from, sizeof(from), "Count with us from %d!", MIDNIGHT_COUNT_SECONDS);
+    strcpy(message2, "Midnight: Truce");
+    throwing = canThrow(SNOWMAN_RIGHT);   // The flag arm replaces its own
+
+    redrawYard(hatStatus[SNOWMAN_RIGHT]);
+    drawTruceFlag(SNOWMAN_LEFT, until * 7);
+    drawTruceFlag(SNOWMAN_RIGHT, until * 7 + 1);
+
+    switch ((int)((MIDNIGHT_TRUCE_SECONDS - until) / 4) % 3)
+    {
+    case 0:
+        skyBigText("TRUCE!", RGBColor::WHITE);
+        break;
+    case 1:
+        skyTextOver("Time to count down together!", RGBColor::GREEN);
+        break;
+    default:
+        skyTextOver(from, RGBColor::YELLOW);
+        break;
+    }
+}
+
+/*
+ * The last seconds: both bob on the beat and shout the number. At 3 they
+ * hold up a snowball, at SNOWMEN_LAST_THROW_SECONDS they throw it.
+ * Note: Assumes snowmen are locked
+ */
+void Snowmen::countdownFrame(double until, std::vector<std::pair<double, double>> *balls)
+{
+    int n = (int) ceil(until);
+    double frac = n - until;     // 0 right when the number changes
+    int bob = (frac < 0.15 ? 1 : 0);
+    bool shout = (frac >= 0.15 && frac < 0.45);
+    bool holding = (until <= 3 && until > SNOWMEN_LAST_THROW_SECONDS);
+    bool thrown = (until <= SNOWMEN_LAST_THROW_SECONDS);
+    snprintf(message2, sizeof(message2), "Midnight: %d", n);
+
+    for (int pos = SNOWMAN_LEFT; pos <= SNOWMAN_RIGHT; pos++)
+    {
+        splash[pos]->setBackground(RGBColor::BLACK);
+        int frame = -1;
+        if (thrown && canThrow(pos))
+        {
+            double done = (SNOWMEN_LAST_THROW_SECONDS - until) / SNOWMEN_LAST_THROW_SECONDS;
+            frame = (int) round(done * (balls[pos].size() - 1));
+        }
+        if (frame >= 0 && frame < 6)
+        {
+            armFollowThrough(pos, frame);
+        }
+        else
+        {
+            if (pos == SNOWMAN_RIGHT)
+                throwing = holding && canThrow(pos);
+            snowmen[pos]->setBackground(RGBColor::BLACK);
+            drawSnowmen(pos, hatStatus[pos], bob);
+            if (holding && canThrow(pos))
+                drawHeldBall(pos);
+        }
+        if (shout)
+            drawMouth(pos, 2.2);
+    }
+
+    std::string number = std::to_string(n);
+    skyBigText(number, GenericGrid::countdownColor(n));
+
+    for (int pos = SNOWMAN_LEFT; pos <= SNOWMAN_RIGHT && thrown; pos++)
+    {
+        if (!canThrow(pos))
+            continue;
+        double done = (SNOWMEN_LAST_THROW_SECONDS - until) / SNOWMEN_LAST_THROW_SECONDS;
+        auto &at = balls[pos][(int) round(done * (balls[pos].size() - 1))];
+        drawBallInYard(at.first, at.second, SNOWBALL_RADIUS, pos == SNOWMAN_LEFT ? RGBColor::WHITE : throwBallColor);
+    }
+}
+
+/*
+ * Zero! The snowballs burst, fireworks, both cannons fire confetti
+ * (everybody wins), then it snows while they wave
+ */
+void Snowmen::celebrateMidnight()
+{
+    RGBColor *greetingColors[] = {RGBColor::RED, RGBColor::GREEN};
+    bool newYear = timeinfo->isNewYears();
+    std::string top = (newYear ? "HAPPY" : "MERRY");
+    std::string bottom = (newYear ? "NEW YEAR!" : "CHRISTMAS!");
+    std::string everybody = (newYear ? "Happy New Year, everybody!" : "Merry Christmas, everybody!");
+    const double muzzleY = 27 * 2;
+    const double muzzleX[2] = {SNOWMEN_WIDTH + 15*2, YARD_RIGHT_X - SPLASH_GRID_WIDTH*2 + (SPLASH_GRID_WIDTH - 1 - 15)*2};
+    const double yardWidth = YARD_RIGHT_X + SNOWMEN_WIDTH;
+    bool fired = false;
+    double nextBurst = 2.0;
+    // The snowballs meet: a flash, then the big one and two more beside it
+    struct { double at, x, y; int count; double speed; bool done; } opening[] = {
+        {0.2, MIDNIGHT_MEET_X, MIDNIGHT_MEET_Y, 160, 4.5, false},
+        {0.8, MIDNIGHT_MEET_X - 60, 4, 90, 3.0, false},
+        {1.3, MIDNIGHT_MEET_X + 60, -4, 90, 3.0, false}};
+    std::vector<Spark> flakes;
+
+    strcpy(message2, "Midnight!");
+    sparks.clear();
+    throwing = false;
+    score[SNOWMAN_LEFT] = score[SNOWMAN_RIGHT] = 0;
+    scoreShown[SNOWMAN_LEFT] = scoreShown[SNOWMAN_RIGHT] = 0;
+
+    while (true)
+    {
+        double since = -timeinfo->getSecondsUntilExact();
+        if (since >= MIDNIGHT_CELEBRATE_SECONDS)
+            break;
+
+        for (auto &o : opening)
+        {
+            if (!o.done && since >= o.at)
+            {
+                addBurst(o.x, o.y, o.count, o.speed);
+                o.done = true;
+            }
+        }
+        // More until the cannons come: anywhere at first, then only over
+        // the splash grids so the sky can say Merry Christmas
+        if (since >= nextBurst && since < MIDNIGHT_CANNON_SECONDS - 1)
+        {
+            int where = rand() % (since < MIDNIGHT_GREETING_SECONDS ? 3 : 2);
+            if (where == 2)
+                addBurst(MIDNIGHT_MEET_X - 70.0 + rand() % 140, -10 + rand() % 18, 70, 2.5);
+            else
+                addBurst(where == 0 ? SNOWMEN_WIDTH + SPLASH_GRID_WIDTH : YARD_RIGHT_X - SPLASH_GRID_WIDTH,
+                         20 + rand() % 25, 45, 1.6);
+            nextBurst = since + 0.5 + (rand() % 60) / 100.0;
+        }
+        // Both cannons at once
+        if (!fired && since >= MIDNIGHT_FIRE_SECONDS)
+        {
+            fired = true;
+            addConfetti(muzzleX[SNOWMAN_LEFT], muzzleY, 80);
+            addConfetti(muzzleX[SNOWMAN_RIGHT], muzzleY, 80);
+        }
+        // Snow, falling all over the yard
+        if (since >= MIDNIGHT_SNOW_SECONDS && flakes.size() < 70 && rand() % 2 == 0)
+        {
+            Spark f = {(double)(rand() % (int) yardWidth), -SNOWMAN_SKY_RAISE - 1.0, 0, 0.5 + (rand() % 40) / 100.0,
+                       rand() % 100, 0, RGBColor::WHITE, 0, 1, false};
+            flakes.push_back(f);
+        }
+        stepSparks();
+        for (auto &f : flakes)
+        {
+            f.age++;
+            f.y += f.vy;
+            f.x += 0.4 * sin(f.age * 0.08);
+            if (f.y > SNOWMEN_HEIGHT && since < MIDNIGHT_CELEBRATE_SECONDS - 6)
+                f.y = -SNOWMAN_SKY_RAISE - 1.0;    // Keep it snowing until near the end
+        }
+
+        lockSnowmen();
+        throwing = (since >= MIDNIGHT_SNOW_SECONDS && canThrow(SNOWMAN_RIGHT));  // Waving arm replaces its own
+        redrawYard(hatStatus[SNOWMAN_RIGHT]);
+
+        if (since >= MIDNIGHT_CANNON_SECONDS && since < MIDNIGHT_SNOW_SECONDS)
+        {
+            // Drop in, then flash and recoil when they fire
+            int drop = (int) fmin(0, -48 + (since - MIDNIGHT_CANNON_SECONDS) * 80);
+            double afterFire = since - MIDNIGHT_FIRE_SECONDS;
+            int recoil = (afterFire >= 0 && afterFire < 0.3 ? 2 : 0);
+            int flash = (afterFire >= 0 && afterFire < 0.25 ? 4 - (int)(afterFire * 12) : 0);
+            drawCannon(SNOWMAN_LEFT, drop, recoil, flash);
+            drawCannon(SNOWMAN_RIGHT, drop, recoil, flash);
+        }
+        if (since >= MIDNIGHT_SNOW_SECONDS)
+        {
+            drawWave(SNOWMAN_LEFT, since * 8);
+            drawWave(SNOWMAN_RIGHT, since * 8 + 1.5);
+        }
+        if (since < 0.2)
+        {
+            drawBallInYard(MIDNIGHT_MEET_X, MIDNIGHT_MEET_Y, 4 + since * 100, RGBColor::WHITE);
+        }
+        drawSparks();
+        for (auto &f : flakes)
+        {
+            if (f.y < SNOWMEN_HEIGHT)
+                drawBallInYard(f.x, f.y, 0.5, RGBColor::WHITE);
+        }
+
+        if (since >= MIDNIGHT_GREETING_SECONDS && since < MIDNIGHT_CANNON_SECONDS)
+        {
+            int c = (int) since % 2;
+            skyLine(top, 2, greetingColors[c]);
+            skyLine(bottom, 13, greetingColors[1 - c]);
+        }
+        else if (since >= MIDNIGHT_CANNON_SECONDS && since < MIDNIGHT_SNOW_SECONDS)
+        {
+            skyLine("EVERYBODY", 2, RGBColor::YELLOW);
+            skyLine("WINS!", 13, RGBColor::YELLOW);
+        }
+        else if (since >= MIDNIGHT_SNOW_SECONDS && since < MIDNIGHT_SNOW_SECONDS + 13)
+        {
+            skyTextOver(everybody, RGBColor::WHITE);
+        }
+        else if (since >= MIDNIGHT_SNOW_SECONDS + 13)
+        {
+            skyTextOver("Thanks for counting with us!", RGBColor::GREEN);
+        }
+        releaseSnowmen();
+        write_data(MIDNIGHT_FRAME);
+    }
+
+    sparks.clear();
+    throwing = false;
+    lockSnowmen();
+    redrawYard(hatStatus[SNOWMAN_RIGHT]);
+    releaseSnowmen();
+}
+
+/*
+ * A white flag on a pole, held up in front. The right side mirrors it.
+ * Note: Assumes snowmen are locked
+ */
+void Snowmen::drawTruceFlag(int pos, double wave)
+{
+    static RGBColor *pole = new RGBColor(80, 45, 10);
+    GenericGrid *g = snowmen[pos];
+    bool left = (pos == SNOWMAN_LEFT);
+    auto X = [left](int x) { return left ? x : SNOWMEN_WIDTH - 1 - x; };
+
+    if (canThrow(pos))
+        drawRaisedArm(pos, 30);
+    g->plotLineWidth(X(41), 36, X(41), 0, 1.0, pole);
+    for (int c = 0; c < 11; c++)
+    {
+        int shift = (int) round(1.2 * sin(wave - c * 0.7) * c / 10);
+        for (int r = 0; r < 7; r++)
+        {
+            int x = X(40 - c), y = r + shift;
+            if (y >= 0)
+                g->getPixal(x, y)->set(RGBColor::WHITE);
+        }
+    }
+}
+
+/*
+ * Arm out to the front, bent up at the elbow so it stays clear of the
+ * face, hand at handY. The right side mirrors it.
+ * Note: Assumes snowmen are locked
+ */
+void Snowmen::drawRaisedArm(int pos, int handY, int handDx)
+{
+    GenericGrid *g = snowmen[pos];
+    bool left = (pos == SNOWMAN_LEFT);
+    auto X = [left](int x) { return left ? x : SNOWMEN_WIDTH - 1 - x; };
+    RGBColor *color = (left ? RGBColor::WHITE : who_right->armColor);
+    g->plotLineWidth(left ? 16 : 28, 42, X(40), 40, 2.0, color);
+    g->plotLineWidth(X(40), 40, X(41 + handDx), handY, 2.0, color);
+}
+
+/*
+ * Snowball held up high, ready for the last throw (it leaves from here)
+ * Note: Assumes snowmen are locked
+ */
+void Snowmen::drawHeldBall(int pos)
+{
+    drawRaisedArm(pos, 21);
+    if (pos == SNOWMAN_LEFT)
+        snowmen[pos]->drawCircle(41, 17, BALL_SIZE_1IN, RGBColor::WHITE);
+    else
+        snowmen[pos]->drawCircle(SNOWMEN_WIDTH - 1 - 41, 17, BALL_SIZE_1IN, throwBallColor);
+}
+
+/*
+ * Waving goodnight
+ * Note: Assumes snowmen are locked
+ */
+void Snowmen::drawWave(int pos, double wave)
+{
+    if (canThrow(pos))
+        drawRaisedArm(pos, 22 + (int) round(2 * fabs(cos(wave))), (int) round(3 * sin(wave)));
+}
+
+/*
+ * Sky text drawn over what's there (skyText() clears the sky first)
+ */
+void Snowmen::skyTextOver(const std::string &text, RGBColor *color)
+{
+    std::string line1, line2;
+    skyTextLines(text, line1, line2);
+    if (line2.empty())
+    {
+        skyLine(line1, 8, color);
+    }
+    else
+    {
+        skyLine(line1, 2, color);
+        skyLine(line2, 13, color);
+    }
+}
+
+/*
+ * A firework bursting at x,y (yard inches). Some are two colors.
+ */
+void Snowmen::addBurst(double x, double y, int count, double speed)
+{
+    RGBColor *colors[] = {RGBColor::RED, RGBColor::GREEN, RGBColor::BLUE, RGBColor::YELLOW,
+                          RGBColor::PURPLE, RGBColor::ORANGE, RGBColor::WHITE};
+    RGBColor *a = colors[rand() % 7];
+    RGBColor *b = (rand() % 3 == 0 ? colors[rand() % 7] : a);
+    for (int i = 0; i < count; i++)
+    {
+        double angle = (rand() % 628) / 100.0;
+        double v = speed * (0.5 + (rand() % 50) / 100.0);
+        RGBColor *color = (count >= 100 ? colors[rand() % 7] : (i % 2 ? a : b));   // The big one has every color
+        Spark s = {x, y, v * cos(angle), v * sin(angle), 0, 25 + rand() % 14, color, 0.03, 0.95, true};
+        sparks.push_back(s);
+    }
+}
+
+/*
+ * Confetti shooting up out of a cannon. It comes down over the cannon's
+ * side of the yard, where there are lights.
+ */
+void Snowmen::addConfetti(double x, double y, int count)
+{
+    RGBColor *colors[] = {RGBColor::RED, RGBColor::GREEN, RGBColor::BLUE, RGBColor::YELLOW,
+                          RGBColor::PURPLE, RGBColor::ORANGE};
+    for (int i = 0; i < count; i++)
+    {
+        Spark s = {x, y, (rand() % 280 - 140) / 100.0, -(2.0 + (rand() % 120) / 100.0),
+                   0, 200 + rand() % 60, colors[rand() % 6], 0.09, 0.985, false};
+        sparks.push_back(s);
+    }
+}
+
+void Snowmen::stepSparks()
+{
+    std::vector<Spark> next;
+    for (auto &s : sparks)
+    {
+        s.x += s.vx;
+        s.y += s.vy;
+        s.vx *= s.drag;
+        s.vy = s.vy * s.drag + s.gravity;
+        if (!s.fades && s.vy > 0.4)
+        {
+            // Confetti flutters down
+            s.vy = 0.4;
+            s.x += 0.3 * sin(s.age * 0.3 + s.life);
+        }
+        if (++s.age < s.life && s.y < SNOWMEN_HEIGHT + 2)
+            next.push_back(s);
+    }
+    sparks.swap(next);
+}
+
+/*
+ * Note: Assumes snowmen are locked
+ */
+void Snowmen::drawSparks()
+{
+    for (auto &s : sparks)
+    {
+        if (!s.fades)
+        {
+            drawBallInYard(s.x, s.y, 1.0, s.color);
+            continue;
+        }
+        double fade = (s.age < s.life * 0.6 ? 1.0 : 1.0 - (s.age - s.life * 0.6) / (s.life * 0.4));
+        if (fade < 0.3 && rand() % 2 == 0)
+            continue;   // Twinkling out
+        if (s.age > s.life * 0.6 && rand() % 5 == 0)
+        {
+            drawBallInYard(s.x, s.y, 1.0, RGBColor::WHITE);
+            continue;
+        }
+        fade = (fade < 0.4 ? 0.4 : fade);
+        RGBColor faded((int)(s.color->getRed() * fade), (int)(s.color->getGreen() * fade), (int)(s.color->getBlue() * fade));
+        drawBallInYard(s.x, s.y, 1.0, &faded);
+    }
+}
