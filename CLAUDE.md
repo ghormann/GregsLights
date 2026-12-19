@@ -10,12 +10,14 @@ C++ (C++0x, pthreads) program that drives our Christmas display: the countdown c
   - `debug`: `obj/Debug`
   - `graphics`: `.objs` → `./GregsLights`. This is the wx/GL build with an on-screen preview (`mainFrame.cpp`), and it's the one normally run.
 - **The makefile has no header dependencies.** After changing any header, run `make -f GregsLights.cbp.mak clean` and rebuild. Otherwise stale objects keep the old class layout and the program dies at startup with heap corruption (`malloc(): corrupted top size`).
+- WSL clock skew can leave object files a few seconds in the future, so `make` may skip relinking (`Clock skew detected` warning). If a change doesn't show up, run `clean` and rebuild.
 - Check that changes build with no warnings in all three targets (`all`).
 
 ## Running
 
 - **Ask before running any GregsLights binary.** It reads `~/greglights_config.json`, connects to the real MQTT broker and sends to the real light controllers.
 - Flags: `-t` skips the time check (runs outside show hours), `-d` is debug/test mode, `-y` is New Year mode, `-l` is plain console output.
+- `GREGSLIGHTS_TARGET_IN=120 ./GregsLights -t` moves "midnight" to 120 seconds from now, to rehearse the midnight show. While it runs, the MQTT topic `/christmas/clock/setTargetIn` does the same (payload: seconds; `OFF` goes back to the real time). Everything follows the moved midnight, including the count published on `/christmas/clock`.
 - `GREGSLIGHTS_SNOWMAN="The Grinch" ./GregsLights -t` keeps one snowman character up and does its signature move as often as the cool-down allows (every third move or so).
 - To check snowmen visuals without the network, use the preview tool: `GregsLights/tools/preview/preview.sh OUT MOVE [ARGS] [--character NAME]` writes `OUT.gif` at the real yard layout and real speed (run it with no MOVE to list the moves; `SHEET=8` also writes a numbered contact sheet of every frame). It compiles `Snowmen.cpp` with `usleep` renamed so every `write_data()`/`gjhSleep()` becomes a frame, and runs `Snowmen` with no MQTT (`mqtt == NULL` must keep working). Nothing is sent. For anything else (`GarageSign`, the sign), write a scratch program the same way: link the release objects against `E131Network("127.0.0.1", …)`/`DDPOutput("127.0.0.1", …)` (they only open a socket; nothing is sent unless a `NetworkCollection` thread is attached), read pixels back with `getPixal(x,y)->getRed()` (0–100), and use `#define private public` to reach internals.
 
@@ -27,6 +29,22 @@ C++ (C++0x, pthreads) program that drives our Christmas display: the countdown c
 - The small sign font (`writeTextSmall`) has **no digits**.
 - `writeTextNew` (TrueType, Liberation Sans) is used on the garage sign. Measure with `GenericGrid::getTextWidthNew()` to center or fit text. Don't use it on the 2" grids: the anti-aliased edges light at full brightness and blur letters together.
 - The sky grid uses `writeTextThin` (bitmap font, one-light strokes, 9 rows with descenders, measured with `getTextWidthThin()`). It is only 24px tall, so it holds one line or two (y = 2 and 13). Use `Snowmen::skyText()` / `skyLine()`: `skyText` splits into two lines, and text too long for two lines is shown in pages `SKY_TEXT_PAGE_SECONDS` apart. Keep new phrases to two lines of 96px so they don't need pages.
+
+## Midnight show
+
+Driven by seconds until zero (`TimeInfo::getMidnightPhase()`), so it works the same for Christmas and New Year's. The timings are the `MIDNIGHT_*` defines in `TimeInfo.h`.
+- T−90 to T−16: the large grid (otherwise run by another controller), the sign and the garage show "get ready" words while a fuse burns towards a firecracker (`GenericGrid::midnightCountdown()`, `GarageSign::showMidnightReady()`).
+- T−15 to T−1: all of them show the same number at the same moment, in the color from `GenericGrid::countdownColor()`.
+- Zero to `MIDNIGHT_CELEBRATE_SECONDS` (3 minutes, the length of the midnight song) in three acts, `MIDNIGHT_ACT2_SECONDS` and `MIDNIGHT_ACT3_SECONDS` apart, building to `MIDNIGHT_FINALE_SECONDS` (2:50). The large grid goes dark at zero.
+  - Sign (`Sign::celebrate()`): MERRY CHRISTMAS, then "THANK YOU NAME!" for every name texted tonight, then candy-cane stripes and a goodnight, then the greeting flashing.
+  - Garage (`showFireworks()`): fireworks with the greeting, then the greeting in other languages, then a grand finale that leaves the greeting written in sparks.
+  - Clock: colors chase along 0000000 with the strobe, then sparkling purple zeros.
+- Snowmen: only short moves from `SNOWMEN_WIND_DOWN_SECONDS`, then a truce with white flags at T−60. They bob to the count, and the last snowballs meet over the sky at zero. Then (`Snowmen::celebrateMidnight()`) fireworks and confetti cannons; a rally tossing an ornament over the sky; a present exchange, snow and waving; and both cannons again at the finale.
+- Snowmen wear Santa hats from `SANTA_HATS_BEFORE_SECONDS` before Christmas until the morning (not New Year's). Hat pictures go through `Snowmen::hatPicture(angle, green)`: `small_hat_*` or `santa_hat_*` (made by a script; same 35×35 layout and angles).
+- Last day: `MessageGenerator::getSantaTracker()` says where Santa is (where it's midnight now, worked out from the local UTC offset), or where it's already the new year. The sign's rotation and the sky share it, at most once every `SANTA_TRACKER_GAP_SECONDS` (`GREGSLIGHTS_SANTA_GAP=30` shortens it for testing).
+- Last hour (`CLOCK_SECONDS_ONLY`): the clock stays in seconds, red for the last minute; the garage sign shows MM:SS to go instead of the power (`showLastHour()`). After zero the clock strobes for `CLOCK_STROBE_SECONDS`, then sparkling purple zeros (no strobe).
+- After zero the display runs all that night, then each night until 1am until New Year mode is switched on (`TimeInfo::isDisplayHours`).
+- Preview the snowmen part with `tools/preview/preview.sh OUT midnight [SECONDS]`, which runs on a fake clock.
 
 ## Snowmen yard geometry
 
@@ -58,7 +76,7 @@ Grids from left to right: left snowman (47×95), left splash (24×48), sky (96×
 
 ## Clock milestones
 
-`TimeInfo::isMilestone()` marks round numbers, repeated digits and digit runs. The sign, garage sign and clock all build up to and celebrate these (`MILESTONE_CELEBRATE_SECONDS`). Milestones are skipped in no-show mode.
+`TimeInfo::isMilestone()` marks round numbers, repeated digits and digit runs. Under 10,000 only a hand-picked list counts (8888, 3600 "one hour to go", 999 "3 digits left", 300 …); `MessageGenerator::getMilestoneNote()` gives the time-based ones their words. The sign, garage sign and clock all build up to and celebrate these (`MILESTONE_CELEBRATE_SECONDS`). Milestones are skipped in no-show mode.
 
 ## Working with the user
 

@@ -6,6 +6,8 @@
 #include "TimeInfo.h"
 #include <string>
 
+#define SANTA_TRACKER_GAP_SECONDS 240   /* At least this long between Santa tracker messages (sign and sky together) */
+
 class MessageGenerator
 {
 public:
@@ -13,6 +15,8 @@ public:
     virtual ~MessageGenerator();
     std::string getMessage();
     const char * getGreeting();
+    static std::string getMilestoneNote(int milestone);
+    static std::string getSantaTracker();
     std::string getStartDate();
     std::string getMilestoneAnnouncement(int milestone);
     std::string getMilestoneTime(int milestone);

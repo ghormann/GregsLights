@@ -32,6 +32,9 @@
 
 enum clockUnits {SECONDS, MINUTES, HOURS, DAYS};
 
+#define CLOCK_RED_SECONDS 60         /* Red for the last minute */
+#define CLOCK_STROBE_SECONDS MIDNIGHT_CELEBRATE_SECONDS  /* Colors chase and strobe this long after zero, then plain zeros */
+
 class CountdownClock
 {
     public:
@@ -59,6 +62,7 @@ class CountdownClock
         bool sparkel;
         bool celebrating;      /* Just hit a milestone number */
         RGBColor *celebrationColor;
+        RGBColor *overrideColor;   /* Beats color in the last minute and after zero (NULL for none) */
         char message[100];
         int lastTick;
         clockUnits displayUnits;

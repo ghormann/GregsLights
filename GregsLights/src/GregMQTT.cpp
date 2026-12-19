@@ -3,6 +3,7 @@
 #include <sstream>
 #include <json/json.h>
 #include <string.h>
+#include <stdlib.h>
 #include <algorithm>
 #include "TimeInfo.h"
 #include "GregsConfig.h"
@@ -153,6 +154,22 @@ void GregMQTT::on_message(const struct mosquitto_message *message)
             }
             TimeInfo::getInstance()->setNoShow(newMode);
             printf("Setting noShow to %s becasuse of %s\n", (newMode? "True" : "False"), data.c_str());
+        }
+    }
+    else if (strcmp("/christmas/clock/setTargetIn", message->topic) ==0)
+    {
+        // Seconds until a pretend midnight, to rehearse the midnight show.
+        // OFF (or anything that isn't a number) goes back to the real time.
+        std::string data = std::string(reinterpret_cast<char*>(message->payload), message->payloadlen);
+        char *end = NULL;
+        long seconds = strtol(data.c_str(), &end, 10);
+        if (!data.empty() && end != data.c_str() && seconds >= 0)
+        {
+            TimeInfo::getInstance()->setTargetIn((int) seconds);
+        }
+        else
+        {
+            TimeInfo::getInstance()->clearTarget();
         }
     }
     else if (strcmp("/christmas/vote/snowmenQueue", message->topic) ==0 )
@@ -354,6 +371,7 @@ void GregMQTT::on_connect(int rc)
         subscribe(NULL, "/christmas/personsNameFront");
         subscribe(NULL, "/christmas/personsNameLow");
         subscribe(NULL, "/christmas/clock/setNoShow");
+        subscribe(NULL, "/christmas/clock/setTargetIn");
         subscribe(NULL, "/christmas/clock/setTimeCheck");
         subscribe(NULL, "/christmas/clock/setDebug");
         subscribe(NULL, "/christmas/clock/setPopcorn");
@@ -386,6 +404,7 @@ void GregMQTT::sendTimeInfo()
     obj["newYears"] = ti->isNewYears();
     obj["noShow"] = ti->isNoShow();
     obj["displayHours"] = ti->isDisplayHours();
+    obj["targetIn"] = ti->getTargetOverride();   // -1 unless midnight was moved for testing
 
     Json::StreamWriterBuilder builder;
     builder["indentation"] = ""; // If you want whitespace-less output

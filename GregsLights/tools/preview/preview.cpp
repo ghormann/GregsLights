@@ -23,12 +23,19 @@
 #include <string>
 
 #define YARD_W (SNOWMEN_WIDTH*2 + SPLASH_GRID_WIDTH*4 + SKY_GRID_WIDTH*2)
-#define YARD_H (SNOWMEN_HEIGHT + SNOWMAN_SKY_RAISE)
+// Splash grids are 48 2" lights (96") tall, an inch taller than the snowmen
+#define YARD_H (SPLASH_GRID_HEIGHT*2 + SNOWMAN_SKY_RAISE)
 
 static Snowmen *snowmen = NULL;
 static FILE *frames = NULL;
 static FILE *labels = NULL;
 static unsigned char image[YARD_W * YARD_H * 3];
+static double fakeNow = 0;   // The "midnight" move runs on this clock, moved on by every frame
+
+static double previewClock()
+{
+    return fakeNow;
+}
 
 static void copyGrid(GenericGrid *g, int x0, int y0, int density)
 {
@@ -53,6 +60,7 @@ static void copyGrid(GenericGrid *g, int x0, int y0, int density)
 
 extern "C" int previewFrame(unsigned int microseconds)
 {
+    fakeNow += microseconds / 1000000.0;
     if (snowmen == NULL || frames == NULL)
         return 0;
     // Places with no lights
@@ -85,7 +93,8 @@ static void usage()
             "  score LEFT RIGHT            show this score\n"
             "  sky TEXT                    sky text, as catchphrases use it\n"
             "  signature                   the character's signature move\n"
-            "  moves N                     N random moves, as the show picks them\n");
+            "  moves N                     N random moves, as the show picks them\n"
+            "  midnight [SECONDS]          the midnight show, starting SECONDS (default 75) before zero\n");
     exit(1);
 }
 
@@ -171,6 +180,16 @@ int main(int argc, char **argv)
     }
     else if (move == "signature")
         s->signatureMove();
+    else if (move == "midnight")
+    {
+        // Moves as the show picks them until the truce, then the show
+        TimeInfo::setClock(previewClock);
+        fakeNow = time(NULL);
+        TimeInfo::getInstance()->setTargetIn(argc > 3 && argv[3][0] != '-' ? atoi(argv[3]) : 75);
+        while (!s->midnightShowDue())
+            s->do_it_snowmen();
+        s->midnightShow();
+    }
     else if (move == "moves" && argc > 3)
     {
         for (int i = atoi(argv[3]); i > 0; i--)

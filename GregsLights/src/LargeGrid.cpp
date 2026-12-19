@@ -261,40 +261,28 @@ void LargeGrid::run()
     }
 
     int numSeconds = timeInfo->getSecondsUntil();
+    MidnightPhase phase = timeInfo->getMidnightPhase();
 
-    // It not close to countdown disable data sending and sleep
-    if (numSeconds > 45 || numSeconds <=0)
+    // Something else runs the grid except right before midnight
+    if (phase == MIDNIGHT_READY || phase == MIDNIGHT_COUNT)
+    {
+        sprintf(message, "Midnight Countdown");
+        this->outputNetwork->setSendData(true);
+        MidnightLayout layout = {4, 32, 5, 28, 24, 2, 3, false};
+        midnightCountdown(layout);
+        setBackground(RGBColor::BLACK);
+        gridSleep(0.1);
+    }
+    else
     {
         sprintf(message, "Not close to midnight; sleep");
         setBackground(RGBColor::BLACK);
         this->outputNetwork->setSendData(false);
         gridSleep(1);
-        if (numSeconds > 100)
+        if (numSeconds > MIDNIGHT_READY_SECONDS + 15)
         {
             gridSleep(10);
         }
-    }
-    else if (numSeconds > 29)
-    {
-        sprintf(message, "Ready to Countdown?");
-        this->outputNetwork->setSendData(true);
-        scrollText(RGBColor::WHITE, RGBColor::BLACK, "READY TO COUNT LOUD?", 0.01, 20);
-        sprintf(message, "Ready to Count?");
-
-        setBackground(RGBColor::BLACK);
-    }
-    else if (numSeconds < 30 && numSeconds > 0)
-    {
-        sprintf(message, "countdown");
-        this->outputNetwork->setSendData(true);
-        countdown(false);
-        setBackground(RGBColor::BLACK);
-        gridSleep(0.1);
-
-    }
-    else
-    {
-        gridSleep(0.5);
     }
 }
 

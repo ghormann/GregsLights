@@ -1448,6 +1448,12 @@ int GenericGrid::drawLetter(char letter, RGBColor *color, int startX, int startY
 
     }
 
+    // No color: just measuring
+    if (color == NULL)
+    {
+        return offset * weight;
+    }
+
     /*
      * OK, time to really apply changes
      */
@@ -2862,4 +2868,266 @@ char *GenericGrid::getMessage()
 GenericGrid::~GenericGrid()
 {
     //dtor
+}
+
+/*
+ * Midnight show: a burning fuse while everyone gets ready, then big
+ * numbers from MIDNIGHT_COUNT_SECONDS down to 1. Everything is worked out
+ * from the clock, so every grid changes at the same moment. Returns at
+ * zero, leaving the last frame up.
+ */
+void GenericGrid::midnightCountdown(const MidnightLayout &layout)
+{
+    while (true)
+    {
+        MidnightPhase phase = timeInfo->getMidnightPhase();
+        if (phase == MIDNIGHT_READY)
+        {
+            sprintf(message, "Midnight: Get Ready");
+            showReady(layout);
+        }
+        else if (phase == MIDNIGHT_COUNT)
+        {
+            sprintf(message, "Midnight: %d", timeInfo->getSecondsUntil());
+            showCountdownNumber(layout);
+        }
+        else
+        {
+            return;
+        }
+        gridSleep(0.04);
+    }
+}
+
+/*
+ * The color for each number of the countdown, the same on every grid.
+ * The last three are red.
+ */
+RGBColor *GenericGrid::countdownColor(int n)
+{
+    static RGBColor *colors[] = {RGBColor::GREEN, RGBColor::BLUE, RGBColor::PURPLE, RGBColor::ORANGE, RGBColor::YELLOW};
+    if (n <= 3)
+        return RGBColor::RED;
+    return colors[n % 5];
+}
+
+/*
+ * Words shown while the fuse burns, one at a time so they fit beside the
+ * firecracker on the large grid (about 6 characters)
+ */
+std::string GenericGrid::readyPhrase(double secondsUntil)
+{
+    char from[20];
+    snprintf(from, sizeof(from), "%d!", MIDNIGHT_COUNT_SECONDS);
+    std::string words[] = {"GET", "READY", "TO", "COUNT", "FROM", from, "NICE", "AND", "LOUD!"};
+    int step = (int) floor((MIDNIGHT_READY_SECONDS - secondsUntil) / READY_WORD_SECONDS);
+    return words[(step < 0 ? 0 : step) % 9];
+}
+
+/*
+ * How much of the fuse has burned: 0 at MIDNIGHT_READY_SECONDS, 1 when
+ * the countdown starts
+ */
+double GenericGrid::fuseBurnt(double secondsUntil)
+{
+    double burnt = (MIDNIGHT_READY_SECONDS - secondsUntil) / (MIDNIGHT_READY_SECONDS - MIDNIGHT_COUNT_SECONDS);
+    return (burnt < 0 ? 0 : (burnt > 1 ? 1 : burnt));
+}
+
+void GenericGrid::putPixel(int x, int y, RGBColor *color)
+{
+    if (x >= 0 && x < gridWidth && y >= 0 && y < gridHeight)
+    {
+        getPixal(x, y)->set(color);
+    }
+}
+
+/*
+ * Width of text in the big font, without drawing it
+ */
+int GenericGrid::getTextWidth(const std::string &text, int weight)
+{
+    int width = 0;
+    for (size_t i = 0; i < text.size(); i++)
+    {
+        width += drawLetter(text[i], NULL, 0, 0, false, weight) + 2 * weight;
+    }
+    return (width > 0 ? width - 2 * weight : 0);
+}
+
+/*
+ * Big font text centered between left and left+width (the whole grid by
+ * default), straight onto the lights
+ */
+void GenericGrid::writeTextCentered(RGBColor *fgColor, int y, const std::string &text, int weight, int left, int width)
+{
+    if (width < 0)
+        width = gridWidth - left;
+    int x = left + (width - getTextWidth(text, weight)) / 2;
+    writeText(fgColor, (x < 0 ? 0 : x), y, text, false, weight);
+}
+
+/*
+ * A fuse from x0 to x1, wiggling around y, burned from the left. The
+ * burning point throws sparks. It is straight at both ends so it meets
+ * the firecracker at y.
+ */
+void GenericGrid::drawFuse(int x0, int x1, int y, int wave, double burnt)
+{
+    static RGBColor *cord = new RGBColor(90, 65, 30);
+    RGBColor *sparks[] = {RGBColor::YELLOW, RGBColor::ORANGE, RGBColor::WHITE, RGBColor::YELLOW};
+    int burnX = x0 + (int) round(burnt * (x1 - x0));
+    int burnY = y;
+    for (int x = x0; x <= x1; x++)
+    {
+        double t = (double)(x - x0) / (x1 - x0);
+        int fy = y + (int) round(wave * sin(4 * M_PI * t));
+        if (x == burnX)
+            burnY = fy;
+        if (x > burnX)
+        {
+            putPixel(x, fy, cord);
+            putPixel(x, fy + 1, cord);
+        }
+    }
+
+    // Sparks, different every frame
+    if (burnt < 1)
+    {
+        for (int i = 0; i < 10; i++)
+        {
+            int r = (i < 6 ? 2 : 4);
+            int dx = rand() % (2 * r + 1) - r;
+            int dy = rand() % (2 * r + 1) - r - (i < 6 ? 0 : 2);  // Far ones fly up
+            putPixel(burnX + dx, burnY + dy, sparks[rand() % 4]);
+        }
+        putPixel(burnX, burnY, RGBColor::WHITE);
+        putPixel(burnX, burnY + 1, RGBColor::WHITE);
+    }
+}
+
+/*
+ * Red box of TNT with a yellow edge and a white label, at the end of a
+ * fuse at height y. Stays on the grid if y is near the bottom.
+ */
+void GenericGrid::drawFirecracker(int x, int y, int width, int height)
+{
+    static const char *label[] = {"### #  # ###",
+                                  " #  ## #  # ",
+                                  " #  # ##  # ",
+                                  " #  #  #  # ",
+                                  " #  #  #  # "};
+    int top = y - height / 2;
+    if (top + height > gridHeight)
+        top = gridHeight - height;
+    for (int i = 0; i < width; i++)
+    {
+        for (int j = 0; j < height; j++)
+        {
+            bool edge = (i == 0 || j == 0 || i == width - 1 || j == height - 1);
+            putPixel(x + i, top + j, edge ? RGBColor::YELLOW : RGBColor::RED);
+        }
+    }
+
+    // TNT, as big as fits
+    int scale = std::min((width - 4) / 12, (height - 4) / 5);
+    if (scale < 1)
+        return;
+    int lx = x + (width - 12 * scale) / 2;
+    int ly = top + (height - 5 * scale) / 2;
+    for (int row = 0; row < 5; row++)
+        for (int col = 0; col < 12; col++)
+            if (label[row][col] == '#')
+                for (int a = 0; a < scale; a++)
+                    for (int b = 0; b < scale; b++)
+                        putPixel(lx + col * scale + a, ly + row * scale + b, RGBColor::WHITE);
+}
+
+/*
+ * One frame of getting ready: words on top, the fuse burning towards
+ * the firecracker underneath
+ */
+void GenericGrid::showReady(const MidnightLayout &layout)
+{
+    static RGBColor *colors[] = {RGBColor::WHITE, RGBColor::GREEN, RGBColor::RED};
+    double until = timeInfo->getSecondsUntilExact();
+    int step = (int) floor((MIDNIGHT_READY_SECONDS - until) / READY_WORD_SECONDS);
+    int crackerX = gridWidth - layout.crackerWidth - 1;
+
+    lockGrid();
+    setBackground(RGBColor::BLACK);
+    writeTextCentered(colors[(step < 0 ? 0 : step) % 3], layout.textY, readyPhrase(until), 1, 0, crackerX - 1);
+    drawFuse(1, crackerX - 1, layout.fuseY, layout.fuseWave, fuseBurnt(until));
+    drawFirecracker(crackerX, layout.fuseY, layout.crackerWidth, layout.crackerHeight);
+    releaseGrid();
+}
+
+/*
+ * One frame of the countdown. Each number flashes in when the clock
+ * changes, then a ring of its color grows out from the middle.
+ */
+void GenericGrid::showCountdownNumber(const MidnightLayout &layout)
+{
+    double until = timeInfo->getSecondsUntilExact();
+    int n = (int) ceil(until);
+    if (n < 1)
+        n = 1;
+    double frac = n - until;   // 0 right when the number changes
+    RGBColor *color = countdownColor(n);
+    std::string number = std::to_string(n);
+
+    if (layout.spellNumbers)
+    {
+        showCountdownWord(n, frac);
+        return;
+    }
+
+    lockGrid();
+    if (frac < 0.12)
+    {
+        setBackground(color);
+        writeTextCentered(RGBColor::BLACK, layout.numberY, number, layout.numberWeight);
+    }
+    else
+    {
+        setBackground(RGBColor::BLACK);
+        // Starts just outside the number
+        double radius = getTextWidth(number, layout.numberWeight) / 2 + 3
+                        + (frac - 0.12) * gjhDistance(0, 0, gridWidth / 2, gridHeight / 2);
+        drawCircle(gridWidth / 2, gridHeight / 2, radius, color);
+        drawCircle(gridWidth / 2, gridHeight / 2, radius - 2, RGBColor::BLACK);
+        writeTextCentered(color, layout.numberY, number, layout.numberWeight);
+    }
+    releaseGrid();
+}
+
+/*
+ * One frame of the countdown spelled out (the sign). It flashes in like
+ * the numbers do. Words too wide for the big font (THIRTEEN, FOURTEEN,
+ * FIFTEEN on the sign) use the small font, which has no digits but all
+ * the letters. Drawn on the dummy board, so don't hold the grid lock.
+ */
+void GenericGrid::showCountdownWord(int n, double frac)
+{
+    static const char *words[] = {"ZERO", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT",
+                                  "NINE", "TEN", "ELEVEN", "TWELVE", "THIRTEEN", "FOURTEEN", "FIFTEEN"};
+    std::string word = (n >= 0 && n <= 15 ? words[n] : std::to_string(n));
+    RGBColor *color = countdownColor(n);
+    bool flash = (frac < 0.12);
+    RGBColor *bg = (flash ? color : RGBColor::BLACK);
+    RGBColor *fg = (flash ? RGBColor::BLACK : color);
+
+    setDummyBackground(bg);
+    int width = getTextWidth(word);
+    if (width <= gridWidth)
+    {
+        writeText(fg, (gridWidth - width) / 2, (gridHeight - 14) / 2, word, true);
+    }
+    else
+    {
+        // Measure below the part that's shown
+        width = writeTextSmall(bg, 0, gridHeight, word) - 1;
+        writeTextSmall(fg, (gridWidth - width) / 2, (gridHeight - 9) / 2, word);
+    }
+    setDisplayPosition(0, 0);
 }

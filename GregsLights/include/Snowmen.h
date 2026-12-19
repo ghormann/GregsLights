@@ -33,6 +33,20 @@
 #define SNOWMAN_SIGNATURE_COOLDOWN 2 /* Other moves needed before the signature move can happen again */
 
 /*
+ * Midnight (see MidnightPhase in TimeInfo.h). Only quick moves from
+ * SNOWMEN_WIND_DOWN_SECONDS, and none from SNOWMEN_LAST_MOVE_SECONDS, so
+ * the truce starts on time at MIDNIGHT_TRUCE_SECONDS.
+ */
+#define SNOWMEN_WIND_DOWN_SECONDS (MIDNIGHT_TRUCE_SECONDS + 45)
+#define SNOWMEN_LAST_MOVE_SECONDS (MIDNIGHT_TRUCE_SECONDS + 12)
+/* A plain snowman always does midnight: anyone else is cannoned away from here (a shot takes about 22 seconds) */
+#define SNOWMEN_FORCE_SNOWMAN_SECONDS (MIDNIGHT_TRUCE_SECONDS + 35)
+/* Santa hats from 8 hours before Christmas until the morning (not for New Year's) */
+#define SANTA_HATS_BEFORE_SECONDS (8*3600)
+#define SANTA_HATS_AFTER_SECONDS (9*3600)
+#define SNOWMEN_LAST_THROW_SECONDS 2.0   /* Both throw, and the snowballs meet over the sky at zero */
+
+/*
  * Each character's special move. Set in createSnowmanPictures().
  */
 enum SignatureMove
@@ -175,6 +189,8 @@ protected:
         void set_snowmen(int side, int,int,int,int,int,int,int);
         */
     void do_it_snowmen();
+    bool midnightShowDue();
+    void midnightShow();
 private:
     void drawSnowmen(int pos, bool withHat = true, int offset=0, int xShift=0, int yShift=0);
     void placeHatBack(int pos);
@@ -237,6 +253,39 @@ private:
     void twinkleLights();
     void useTestCharacter();
     void characterRunAway();
+    // Midnight show
+    struct Spark
+    {
+        double x, y, vx, vy;    /* Yard inches, inches per frame */
+        int age, life;          /* Frames */
+        RGBColor *color;
+        double gravity, drag;
+        bool fades;
+    };
+    std::vector<Spark> sparks;
+    time_t midnightShownFor = 0;  /* Midnight the show last ran for, so it runs once */
+    bool canThrow(int pos);
+    bool forceSnowman = false;
+    bool santaHats = false;     /* Hats are Santa hats (see santaHatTime()) */
+    bool santaHatTime();
+    void changeHats(bool santa);
+    RGBPicture *hatPicture(int angle, bool green);  /* The next cannon shot brings back the plain snowman, whatever the votes say */
+    void snowmanForMidnight();
+    bool midnightWait();
+    void truceFrame(double until);
+    void countdownFrame(double until, std::vector<std::pair<double, double>> *balls);
+    void celebrateMidnight();
+    void drawTruceFlag(int pos, double wave);
+    void drawHeldBall(int pos);
+    void drawRaisedArm(int pos, int handY, int handDx = 0);
+    void drawWave(int pos, double wave);
+    void drawOrnament(double x, double y, RGBColor *color);
+    void drawPresent(double x, double y, RGBColor *box, RGBColor *ribbon);
+    void skyTextOver(const std::string &text, RGBColor *color);
+    void addBurst(double x, double y, int count, double speed);
+    void addConfetti(double x, double y, int count);
+    void stepSparks();
+    void drawSparks();
     // Drawn characters
     void drawRig(GenericGrid *g, int offset, int dx, int dy);
     void drawMinion(GenericGrid *g, int head, int mid, int low, int dx, int dy);

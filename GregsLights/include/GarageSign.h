@@ -38,6 +38,16 @@ struct PopcornKernel
     int landed;     // frames sitting on the bottom
 };
 
+// One spark of a firework, or the rocket carrying it up (garage pixels)
+struct Firework
+{
+    double x, y, vx, vy;
+    int age, life;
+    RGBColor *color;
+    bool rocket;
+    bool hold;      /* Stays put (part of the finale's words) */
+};
+
 class GarageSign: public GenericGrid, public PowerCallbackInterface
 {
 public:
@@ -65,7 +75,22 @@ private:
     void showPowerTodayVideo();
     void showMilestone(int milestone);
     void showMilestoneComing(int milestone);
+    void showLastHour();
     void showHallelujah();
+    // Midnight show (see MidnightPhase)
+    void showMidnightReady();
+    void showMidnightCount();
+    void showFireworks();
+    void setMidnightText(const std::string &text, int fontSize, int y, const std::string &text2 = "", int fontSize2 = 0, int y2 = 0);
+    void sparkleWords(const std::string &text, int fontSize, int y);
+    void drawMidnightText(RGBColor *color);
+    void launchRocket();
+    void burstFirework(double x, double y, int count);
+    void stepFireworks();
+    void drawFireworks();
+    std::vector<Firework> fireworks;
+    unsigned char midnightText[GARAGE_PIXELS];  // How lit each light of the text is, 0-100
+    std::string midnightTextKey;
     void sleepUnlessHallelujah(double seconds);
     std::atomic<bool> hallelujahRequested{false};
     void writeCentered(RGBColor *fgColor, int y, std::string text, int fontSize, int left = 0, int width = GARAGE_SIGN_WIDTH);

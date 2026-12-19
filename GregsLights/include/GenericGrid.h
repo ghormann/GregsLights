@@ -14,6 +14,7 @@
 #include <cmath>
 
 #define gjhDistance(dX0, dY0, dX1, dY1)  (sqrt((dX1 - dX0)*(dX1 - dX0) + (dY1 - dY0)*(dY1 - dY0)))
+#define READY_WORD_SECONDS 1.5   /* Each "get ready" word during the midnight countdown */
 #define gridSleep(pause)  if (_gridSleep(( (double)pause))) return;
 
 
@@ -34,6 +35,22 @@ enum GRID_SPECIAL
     GRID_SLEIGH
 };
 
+
+/*
+ * Where the sign and the large grid put things during the midnight
+ * countdown (see MidnightPhase)
+ */
+struct MidnightLayout
+{
+    int textY;          /* "Get ready" words, big font */
+    int fuseY;          /* Middle of the fuse */
+    int fuseWave;       /* How far it wiggles up and down */
+    int crackerWidth;   /* Firecracker at the right end of the fuse */
+    int crackerHeight;
+    int numberY;        /* The 15...1 countdown */
+    int numberWeight;   /* Size of the countdown numbers (big font times this) */
+    bool spellNumbers;  /* FIFTEEN...ONE instead of digits (the sign) */
+};
 
 class GenericGrid
 {
@@ -56,6 +73,14 @@ public:
     char *getMessage();
     void testGridLayout();
     void countdown(bool scrollMerry=false);
+    void midnightCountdown(const MidnightLayout &layout);
+    static RGBColor *countdownColor(int n);
+    static std::string readyPhrase(double secondsUntil);
+    static double fuseBurnt(double secondsUntil);
+    int getTextWidth(const std::string &text, int weight=1);
+    void writeTextCentered(RGBColor *fgColor, int y, const std::string &text, int weight=1, int left=0, int width=-1);
+    void drawFuse(int x0, int x1, int y, int wave, double burnt);
+    void drawFirecracker(int x, int y, int width, int height);
     void drawSpecial(int x, int y, GRID_SPECIAL type);
     int writeText(RGBColor *fgColor, int x, int y, std::string text);
     int writeText(RGBColor *fgColor, int x, int y, std::string text, bool onDummy, int weight=1);
@@ -100,6 +125,10 @@ protected:
     char message[80];
     MessageGenerator *generator;
     int _gridSleep(double d);
+    void putPixel(int x, int y, RGBColor *color);
+    void showReady(const MidnightLayout &layout);
+    void showCountdownNumber(const MidnightLayout &layout);
+    void showCountdownWord(int n, double frac);
     bool interrupt;
     bool interruptAble;
         pthread_mutex_t lock;

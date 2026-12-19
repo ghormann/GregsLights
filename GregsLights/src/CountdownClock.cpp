@@ -10,6 +10,7 @@ CountdownClock::CountdownClock(bool skip_time_check, bool show_new_year, E131Net
     this->sparkel = false;
     this->celebrating = false;
     this->celebrationColor = RGBColor::WHITE;
+    this->overrideColor = NULL;
     this->clock_t = 0;
     this->lastTick = 0;
     this->color = RGBColor::WHITE;
@@ -171,20 +172,44 @@ void CountdownClock::tick()
         reset = false;
         this->special[SPECIAL_SIGN_ON]->setIntensity(100);
         sprintf(message, celebrating ? "Milestone!" : "Running");
+        if (num_seconds <= 0 && timeinfo->getSecondsPast() >= CLOCK_STROBE_SECONDS)
+        {
+            // Done celebrating: sparkling purple zeros for the rest of the night (no strobe)
+            this->sparkel = true;
+            this->reset = true; /* Redraw every tick so the sparkle moves */
+            special[SPECIAL_STROBE]->setIntensity(0);
+            sprintf(message, "Showing zeros");
+            overrideColor = RGBColor::PURPLE;
+            for (int i = 0; i < 7; i++)
+            {
+                setDigit(i, 0);
+            }
+            return;
+        }
         if (num_seconds <= 0)
         {
-            num_seconds = 0;
+            // Colors chase along the zeros through the midnight song
+            static RGBColor *chase[] = {RGBColor::RED, RGBColor::GREEN, RGBColor::PURPLE, RGBColor::BLUE,
+                                        RGBColor::ORANGE, RGBColor::YELLOW};
+            int step = (int)(-timeinfo->getSecondsUntilExact() * 4);
             this->sparkel = true;
             this->reset = true; /* Force faster update */
-            this->setDigitColor(RGBColor::PURPLE);
-            sprintf(seconds_c, "0000000");
             special[SPECIAL_STROBE]->setIntensity(100);
+            for (int i = 0; i < 7; i++)
+            {
+                overrideColor = chase[(i + step) % 6];
+                setDigit(i, 0);
+            }
+            return;
         }
         else
         {
+            this->sparkel = false;
+            special[SPECIAL_STROBE]->setIntensity(0);
+            overrideColor = (num_seconds <= CLOCK_RED_SECONDS ? RGBColor::RED : NULL);
             double temp = num_seconds;
             // Always show the milestone number itself
-            switch(celebrating ? SECONDS : displayUnits)
+            switch((celebrating || num_seconds < CLOCK_SECONDS_ONLY) ? SECONDS : displayUnits)
             {
             case MINUTES:
                 temp = temp/60;
@@ -362,7 +387,7 @@ void CountdownClock::setDigit(int digit, int val)
         RGBColor *digitColor = RGBColor::BLACK;
         if (data[i] > 0)
         {
-            digitColor = celebrating ? celebrationColor : color; /* Current color */
+            digitColor = celebrating ? celebrationColor : (overrideColor != NULL ? overrideColor : color); /* Current color */
             if (this->sparkel || celebrating)
             {
                 int random_number = rand() % 55;
