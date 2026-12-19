@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
+#include <pthread.h>
 
 MessageGenerator::MessageGenerator(TimeInfo *ti)
 {
@@ -102,6 +103,84 @@ std::string MessageGenerator::getMilestoneNote(int milestone)
         return "5 MINUTES TO GO!";
     }
     return "";
+}
+
+/*
+ * Where midnight is right now, east of us: Santa's position on
+ * Christmas Eve, or a place already in the new year. Mixed case (the
+ * sign shows it in capitals). Returns "" outside the last day, while
+ * another display showed one less than SANTA_TRACKER_GAP_SECONDS ago,
+ * and in the midnight show. Each message returned counts as shown.
+ */
+std::string MessageGenerator::getSantaTracker()
+{
+    static const struct
+    {
+        double offset;   /* Hours ahead of UTC */
+        const char *place;
+    } zones[] = {{14, "Kiribati"}, {13, "Tonga"}, {12, "New Zealand"}, {11, "the Solomon Islands"},
+        {10, "Australia"}, {9, "Japan"}, {8, "China"}, {7, "Thailand"}, {6, "Bangladesh"},
+        {5.5, "India"}, {5, "Pakistan"}, {4, "Dubai"}, {3, "Moscow"}, {2, "Egypt"}, {1, "Paris"},
+        {0, "London"}, {-1, "the Azores"}, {-2, "Greenland"}, {-3, "Brazil"}, {-3.5, "Newfoundland"},
+        {-4, "Bermuda"}, {-5, "New York"}, {-6, "Texas"}, {-7, "Denver"}, {-8, "California"},
+        {-9, "Alaska"}, {-10, "Hawaii"}
+    };
+    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
+    static double lastShown = 0;
+    static double gap = (getenv("GREGSLIGHTS_SANTA_GAP") != NULL ? atof(getenv("GREGSLIGHTS_SANTA_GAP")) : SANTA_TRACKER_GAP_SECONDS);
+
+    TimeInfo *ti = TimeInfo::getInstance();
+    double until = ti->getSecondsUntilExact();
+    if (ti->isNoShow() || until <= MIDNIGHT_READY_SECONDS)
+        return "";
+
+    time_t now = (time_t)TimeInfo::now();
+    struct tm local;
+    localtime_r(&now, &local);
+    double ours = local.tm_gmtoff / 3600.0;
+    double midnightAt = ours + until / 3600.0;  // Where it's midnight right now
+    if (midnightAt > 14)
+        return "";  // Nobody's there yet
+
+    // The place that most recently hit midnight
+    const char *place = NULL;
+    for (unsigned int i = 0; i < sizeof(zones) / sizeof(zones[0]); i++)
+    {
+        if (zones[i].offset >= midnightAt && zones[i].offset > ours)
+            place = zones[i].place;
+    }
+    if (place == NULL)
+        return "";
+
+    pthread_mutex_lock(&lock);
+    bool due = (TimeInfo::now() - lastShown >= gap);
+    if (due)
+        lastShown = TimeInfo::now();
+    pthread_mutex_unlock(&lock);
+    if (!due)
+        return "";
+
+    char text[100];
+    if (ti->isNewYears())
+    {
+        if (until < 3600 && rand() % 2)
+            snprintf(text, sizeof(text), "Almost %d here!", ti->getNextYear());
+        else
+            snprintf(text, sizeof(text), "It's already %d in %s!", ti->getNextYear(), place);
+    }
+    else if (until < 3600)
+    {
+        // He's next door all hour, so mix it up
+        static const char *templates[] = {"Santa is over %s! He's almost here!", "Santa is getting close! Stay for zero!",
+                                          "Rudolph can see our lights!", "Santa is almost here!"};
+        snprintf(text, sizeof(text), templates[rand() % 4], place);
+    }
+    else
+    {
+        static const char *templates[] = {"Santa is over %s!", "Santa just left %s!", "Santa spotted over %s!"};
+        snprintf(text, sizeof(text), templates[rand() % 3], place);
+    }
+    return text;
 }
 
 const char * MessageGenerator::getGreeting()

@@ -1,5 +1,6 @@
 #include "../include/Snowmen.h"
 #include "../include/controller/DummyBulb.h"
+#include "../include/MessageGenerator.h"
 #include <stdio.h>
 #include <unistd.h>
 #include <stdlib.h>
@@ -1612,6 +1613,8 @@ void Snowmen::showScore()
  * Someone texted a name: the left snowman dedicates a throw to them and
  * hits the other character on the nose
  */
+static bool skyTextLines(const std::string &text, std::string &line1, std::string &line2);
+
 void Snowmen::dedicateThrow(const std::string &name)
 {
     strcpy(message2, "Dedicated Throw");
@@ -1619,7 +1622,16 @@ void Snowmen::dedicateThrow(const std::string &name)
     {
         fadeNoseBalls();
     }
-    skyText("This one's for " + name + "!", RGBColor::YELLOW);
+    // On Christmas Eve, add that Santa's coming if it still fits in two lines
+    std::string text = "This one's for " + name + "!";
+    std::string line1, line2;
+    int until = timeinfo->getSecondsUntil();
+    if (!timeinfo->isNewYears() && until > 0 && until <= 24*3600
+            && skyTextLines(text + " Santa's almost here!", line1, line2))
+    {
+        text += " Santa's almost here!";
+    }
+    skyText(text, RGBColor::YELLOW);
     scoreName = name;  // Shown again on the scoreboard after the hit
     recentNames.push_back({name, time(NULL), 0});
     if (recentNames.size() > RECENT_NAMES)
@@ -1932,7 +1944,8 @@ void Snowmen::updateSnowmanFromMQTT()
     }
     if (testCharacter != NULL || mqtt == NULL)
     {
-        who_right = testCharacter;
+        if (testCharacter != NULL)
+            who_right = testCharacter;  // With no MQTT and no test character, keep whoever is up
         return;
     }
 
@@ -1987,6 +2000,19 @@ void Snowmen::do_it_snowmen()
     // Getting close to midnight: nothing long that could run into the truce
     double untilMidnight = timeinfo->getSecondsUntilExact();
     bool windDown = (untilMidnight > 0 && untilMidnight <= SNOWMEN_WIND_DOWN_SECONDS);
+
+    // Christmas Eve: where Santa is (shared with the sign, a few minutes apart)
+    if (!windDown)
+    {
+        std::string santa = MessageGenerator::getSantaTracker();
+        if (!santa.empty())
+        {
+            strcpy(message2, "Santa Tracker");
+            skyText(santa, timeinfo->isNewYears() ? RGBColor::PURPLE : RGBColor::RED);
+            write_data(4.0);
+            getSkyGrid()->setBackground(RGBColor::BLACK);
+        }
+    }
     if (untilMidnight > 0 && untilMidnight <= SNOWMEN_FORCE_SNOWMAN_SECONDS && !who_right->isPlainSnowman())
     {
         snowmanForMidnight();

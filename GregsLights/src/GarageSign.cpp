@@ -783,6 +783,11 @@ void GarageSign::run()
             showMilestoneComing(comingMilestone);
             sleepUnlessHallelujah(6.0);
         }
+        // Last hour: a countdown instead of the power
+        else if (timeInfo->getSecondsUntil() > 0 && timeInfo->getSecondsUntil() < CLOCK_SECONDS_ONLY)
+        {
+            showLastHour();
+        }
         // Display Total power after 50 seconds
         else if (secondsOfMinute > 50)
         {
@@ -887,6 +892,58 @@ void GarageSign::showMilestoneComing(int milestone)
     this->releaseGrid();
 
     snprintf(message, sizeof(message), "%s", line1.c_str());
+}
+
+/*
+ * The last hour: MM:SS to go next to the radio panel, in place of the
+ * power. The line under it takes turns with the next milestone if one
+ * is coming. Draws for about a second; call it again.
+ */
+void GarageSign::showLastHour()
+{
+    int radio_left = getRadioLeft();
+    int left = (radio_left == 0 ? 134 : 0);
+    const int width = 216;
+    int shown = -1;
+
+    for (int i = 0; i < 10 && !hallelujahRequested; i++)
+    {
+        int until = timeInfo->getSecondsUntil();
+        this->lockGrid();
+        if (until != shown)
+        {
+            shown = until;
+            char count[20];
+            snprintf(count, sizeof(count), "%d:%02d", until / 60, until % 60);
+
+            std::string footer;
+            int coming = timeInfo->getNextMilestone(15*60);
+            if (coming > 0 && (until / 5) % 2 == 0)
+            {
+                footer = "NEXT MILESTONE " + generator->getMilestoneTime(coming);
+            }
+            else if (timeInfo->isNewYears())
+            {
+                footer = "TO GO UNTIL " + std::to_string(timeInfo->getNextYear());
+            }
+            else
+            {
+                footer = "TO GO UNTIL CHRISTMAS";
+            }
+            int size = 16;
+            while (size > 10 && getTextWidthNew(footer, size) > width - 8)
+                size--;
+
+            this->setBackground(RGBColor::BLACK);
+            setBackground(RGBColor::DARKRED, left, 0, left + width, GARAGE_SIGN_HEIGHT);
+            writeCentered(RGBColor::WHITE, 2, count, 32, left, width);
+            writeCentered(RGBColor::WHITE, 32, footer, size, left, width);
+            snprintf(message, sizeof(message), "%s to go", count);
+        }
+        drawRadio(radio_left);
+        this->releaseGrid();
+        gjhSleep(0.1);
+    }
 }
 
 /*

@@ -74,6 +74,7 @@ private:
     void showPowerTodayVideo();
     void showMilestone(int milestone);
     void showMilestoneComing(int milestone);
+    void showLastHour();
     void showHallelujah();
     // Midnight show (see MidnightPhase)
     void showMidnightReady();

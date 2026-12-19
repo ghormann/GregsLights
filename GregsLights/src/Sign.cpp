@@ -316,9 +316,9 @@ void Sign::toGo(clockUnits units)
     {
         units = MINUTES;
     }
-    if (clock->getSecondsRemaining() < 60)
+    if (clock->getSecondsRemaining() < CLOCK_SECONDS_ONLY)
     {
-        return;
+        return; // The clock stays in seconds for the last hour
     }
 
     clock->setUnits(units);
@@ -604,7 +604,11 @@ void Sign::run()
         case 5:
         case 6:
         case 7:
-            msg = generator->getMessage();
+            msg = MessageGenerator::getSantaTracker();
+            if (msg.empty())
+                msg = generator->getMessage();
+            else
+                transform(msg.begin(), msg.end(), msg.begin(), ::toupper);
             //sprintf(message, msg);
             snprintf(message, sizeof(message), "%s", msg.c_str());
             this->sendStatus();

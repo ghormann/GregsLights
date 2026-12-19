@@ -10,6 +10,7 @@ C++ (C++0x, pthreads) program that drives our Christmas display: the countdown c
   - `debug`: `obj/Debug`
   - `graphics`: `.objs` → `./GregsLights`. This is the wx/GL build with an on-screen preview (`mainFrame.cpp`), and it's the one normally run.
 - **The makefile has no header dependencies.** After changing any header, run `make -f GregsLights.cbp.mak clean` and rebuild. Otherwise stale objects keep the old class layout and the program dies at startup with heap corruption (`malloc(): corrupted top size`).
+- WSL clock skew can leave object files a few seconds in the future, so `make` may skip relinking (`Clock skew detected` warning). If a change doesn't show up, run `clean` and rebuild.
 - Check that changes build with no warnings in all three targets (`all`).
 
 ## Running
@@ -37,6 +38,8 @@ Driven by seconds until zero (`TimeInfo::getMidnightPhase()`), so it works the s
 - Zero: garage fireworks (`showFireworks()`), the sign scrolls the greeting, and the large grid goes dark.
 - Snowmen: only short moves from `SNOWMEN_WIND_DOWN_SECONDS`, then a truce with white flags at T−60. They bob to the count, and the last snowballs meet over the sky at zero. Then fireworks, confetti from both cannons, and snow (`Snowmen::midnightShow()`).
 - Snowmen wear Santa hats from `SANTA_HATS_BEFORE_SECONDS` before Christmas until the morning (not New Year's). Hat pictures go through `Snowmen::hatPicture(angle, green)`: `small_hat_*` or `santa_hat_*` (made by a script; same 35×35 layout and angles).
+- Last day: `MessageGenerator::getSantaTracker()` says where Santa is (where it's midnight now, worked out from the local UTC offset), or where it's already the new year. The sign's rotation and the sky share it, at most once every `SANTA_TRACKER_GAP_SECONDS` (`GREGSLIGHTS_SANTA_GAP=30` shortens it for testing).
+- Last hour (`CLOCK_SECONDS_ONLY`): the clock stays in seconds, red for the last minute; the garage sign shows MM:SS to go instead of the power (`showLastHour()`). After zero the clock strobes for `CLOCK_STROBE_SECONDS`, then shows `12 25` (or the new year).
 - After zero the display runs all that night, then each night until 1am until New Year mode is switched on (`TimeInfo::isDisplayHours`).
 - Preview the snowmen part with `tools/preview/preview.sh OUT midnight [SECONDS]`, which runs on a fake clock.
 
