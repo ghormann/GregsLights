@@ -15,6 +15,7 @@
 #define MIDNIGHT_COUNT_SECONDS 15       /* Everything counts down together from here */
 #define MIDNIGHT_TRUCE_SECONDS 60       /* Snowmen stop fighting */
 #define MIDNIGHT_CELEBRATE_SECONDS 60   /* Celebrating after zero */
+#define AFTER_ZERO_ALL_NIGHT_SECONDS (9*3600)  /* The night of zero runs till morning, then 1am each night */
 
 enum MidnightPhase
 {

@@ -852,7 +852,11 @@ void GarageSign::showMilestone(int milestone)
             snprintf(message, sizeof(message), "Hit Milestone: %s", number.c_str());
             setBackground(RGBColor::BLACK);
             writeCentered(colors[i % 5], 0, "WE HIT " + number + "!", 32);
-            line2 << "seconds until " << (timeInfo->isNewYears() ? "the New Year" : "Christmas");
+            std::string note = MessageGenerator::getMilestoneNote(milestone);
+            if (!note.empty())
+                line2 << note;
+            else
+                line2 << "seconds until " << (timeInfo->isNewYears() ? "the New Year" : "Christmas");
             writeCentered(RGBColor::WHITE, 32, line2.str(), 14);
 
             // Twinkle

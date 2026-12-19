@@ -41,6 +41,9 @@
 #define SNOWMEN_LAST_MOVE_SECONDS (MIDNIGHT_TRUCE_SECONDS + 12)
 /* A plain snowman always does midnight: anyone else is cannoned away from here (a shot takes about 22 seconds) */
 #define SNOWMEN_FORCE_SNOWMAN_SECONDS (MIDNIGHT_TRUCE_SECONDS + 35)
+/* Santa hats from an hour before Christmas until the morning (not for New Year's) */
+#define SANTA_HATS_BEFORE_SECONDS 3600
+#define SANTA_HATS_AFTER_SECONDS (9*3600)
 #define SNOWMEN_LAST_THROW_SECONDS 2.0   /* Both throw, and the snowballs meet over the sky at zero */
 
 /*
@@ -262,7 +265,11 @@ private:
     std::vector<Spark> sparks;
     time_t midnightShownFor = 0;  /* Midnight the show last ran for, so it runs once */
     bool canThrow(int pos);
-    bool forceSnowman = false;  /* The next cannon shot brings back the plain snowman, whatever the votes say */
+    bool forceSnowman = false;
+    bool santaHats = false;     /* Hats are Santa hats (see santaHatTime()) */
+    bool santaHatTime();
+    void changeHats(bool santa);
+    RGBPicture *hatPicture(int angle, bool green);  /* The next cannon shot brings back the plain snowman, whatever the votes say */
     void snowmanForMidnight();
     bool midnightWait();
     void truceFrame(double until);

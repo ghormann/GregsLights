@@ -83,6 +83,27 @@ std::string MessageGenerator::getMilestoneAnnouncement(int milestone)
     return s;
 }
 
+/*
+ * What a milestone means, for the ones that are about time ("" if none)
+ */
+std::string MessageGenerator::getMilestoneNote(int milestone)
+{
+    switch (milestone)
+    {
+    case 3600:
+        return "ONE HOUR TO GO!";
+    case 1800:
+        return "30 MINUTES TO GO!";
+    case 999:
+        return "ONLY 3 DIGITS LEFT!";
+    case 600:
+        return "10 MINUTES TO GO!";
+    case 300:
+        return "5 MINUTES TO GO!";
+    }
+    return "";
+}
+
 const char * MessageGenerator::getGreeting()
 {
     return isChristmas ? "MERRY CHRISTMAS " : "HAPPY NEW YEAR ";
@@ -109,6 +130,8 @@ std::string MessageGenerator::getMessage()
         if (timeInfo->isNoShow()) {
             return getStartDate();
         }
+        if (timeInfo->getSecondsUntil() <= 0)
+            return isChristmas ? "SLEIGH TRACKS ON THE ROOF!" : "HAPPY NEW YEAR!";
         if (isChristmas)
             return "HE IS COMING.... ARE YOU READY?";
         else
@@ -193,6 +216,8 @@ std::string MessageGenerator::getMessage()
         if (timeInfo->isNoShow()) {
             return getStartDate();
         }
+        if (timeInfo->getSecondsUntil() <= 0)
+            return isChristmas ? "THANKS FOR COUNTING WITH US!" : "WE MADE IT!";
         const char * when = timeInfo->isNewYears() ? "THE NEW YEAR" : "CHRISTMAS";
         if (timeInfo->getHoursUntil() > 1)
             snprintf(message, sizeof(message), "\\ ONLY %d HOURS UNTIL %s \\", timeInfo->getHoursUntil(), when);
@@ -232,9 +257,11 @@ std::string MessageGenerator::getMessage()
         }
         if (!isChristmas)
         {
-            snprintf(message, sizeof(message), "BRING ON %d!", timeInfo->getNextYear());
+            snprintf(message, sizeof(message), timeInfo->getSecondsUntil() <= 0 ? "WELCOME %d!" : "BRING ON %d!", timeInfo->getNextYear());
             return message;
         }
+        if (timeInfo->getSecondsUntil() <= 0)
+            return "MERRY CHRISTMAS!";
         if (timeInfo->getSleepsUntil() >= 2)
         {
             snprintf(message, sizeof(message), "RUDOLPH IS STRETCHING... TAKEOFF IN %d DAYS!", timeInfo->getSleepsUntil());

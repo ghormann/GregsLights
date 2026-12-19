@@ -680,7 +680,8 @@ void Sign::milestoneShow(int milestone)
         showCentered(colors[i%4], RGBColor::BLACK, number);
         gridSleep(0.4);
     }
-    std::string hit = "WE HIT " + number + "! THANKS FOR WATCHING WITH US!";
+    std::string note = MessageGenerator::getMilestoneNote(milestone);
+    std::string hit = "WE HIT " + number + "! " + (note.empty() ? "THANKS FOR WATCHING WITH US!" : note);
     scrollText(RGBColor::getRandom(), RGBColor::BLACK, (char*)hit.c_str(), 0.02);
 }
 

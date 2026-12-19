@@ -13,6 +13,7 @@ public:
     virtual ~MessageGenerator();
     std::string getMessage();
     const char * getGreeting();
+    static std::string getMilestoneNote(int milestone);
     std::string getStartDate();
     std::string getMilestoneAnnouncement(int milestone);
     std::string getMilestoneTime(int milestone);

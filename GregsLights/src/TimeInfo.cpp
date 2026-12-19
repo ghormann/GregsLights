@@ -228,9 +228,18 @@ bool TimeInfo::isDisplayHours()
         return true;
     if (isDayLight())
         return false;
-    if (getSecondsUntil() < 60*60*4)
+    int until = getSecondsUntil();
+    if (until > 0 && until < 60*60*4)
         return true; // all night long christmas, but not during the day.
     int hour = getHourOfDay();
+    if (until <= 0)
+    {
+        // The night it hits zero runs all night. After that it's on
+        // until 1am, until we switch to New Year's.
+        if (getSecondsPast() < AFTER_ZERO_ALL_NIGHT_SECONDS)
+            return true;
+        return (hour >= 6 || hour < 1);
+    }
     if (hour <6 || hour == 23)
         return false;
 
@@ -252,12 +261,24 @@ int TimeInfo::getSleepsUntil()
 
 /*
  * Clock values worth watching: round numbers (1,200,000), repeated
- * digits (222222) and digit runs (1234567 or 654321).
+ * digits (222222) and digit runs (1234567 or 654321). Fewer under 10,000.
  */
 bool TimeInfo::isMilestone(int seconds)
 {
+    // Under 10,000 every pattern would be minutes apart, so pick some:
+    // repeated digits, landmark times and the clock dropping to 3 digits.
+    // At least a couple of minutes apart, and done before the midnight show.
+    static const int late[] = {8888, 7777, 6666, 5555, 4444, 3600, 3333, 2222, 1800,
+                               1234, 1111, 999, 600, 300};
     if (seconds < 10000)
+    {
+        for (int m : late)
+        {
+            if (seconds == m)
+                return true;
+        }
         return false;
+    }
     if (seconds % 100000 == 0)
         return true;
     if (seconds < 100000 && seconds % 10000 == 0)

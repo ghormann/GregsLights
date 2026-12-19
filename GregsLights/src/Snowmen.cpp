@@ -959,17 +959,17 @@ void Snowmen::placeHatBack(int pos)
     RGBPicture *hat[4];
     if (pos == SNOWMAN_LEFT)
     {
-        hat[0] = RGBPicture::getPicture("small_hat_0g.png");
-        hat[1] = RGBPicture::getPicture("small_hat_10g.png");
-        hat[2] = RGBPicture::getPicture("small_hat_0g.png");
-        hat[3] = RGBPicture::getPicture("small_hat_-10g.png");
+        hat[0] = hatPicture(0, true);
+        hat[1] = hatPicture(10, true);
+        hat[2] = hatPicture(0, true);
+        hat[3] = hatPicture(-10, true);
     }
     else
     {
-        hat[0] = RGBPicture::getPicture("small_hat_0.png");
-        hat[1] = RGBPicture::getPicture("small_hat_10.png");
-        hat[2] = RGBPicture::getPicture("small_hat_0.png");
-        hat[3] = RGBPicture::getPicture("small_hat_-10.png");
+        hat[0] = hatPicture(0, false);
+        hat[1] = hatPicture(10, false);
+        hat[2] = hatPicture(0, false);
+        hat[3] = hatPicture(-10, false);
     }
     GenericGrid *snowman = getSnowmen(pos);
     strcpy(message2, "Place Hat Back");
@@ -1012,42 +1012,42 @@ void Snowmen::hitHat(int pos)
     if (pos == SNOWMAN_RIGHT && hatStolen)
     {
         // Knocking the stolen hat off the Grinch
-        hats[0] = RGBPicture::getPicture("small_hat_0g.png");
-        hats[1] = RGBPicture::getPicture("small_hat_10g.png");
-        hats[2] = RGBPicture::getPicture("small_hat_20g.png");
-        hats[3] = RGBPicture::getPicture("small_hat_30g.png");
-        hats[4] = RGBPicture::getPicture("small_hat_40g.png");
-        hats[5] = RGBPicture::getPicture("small_hat_50g.png");
-        hats[6] = RGBPicture::getPicture("small_hat_60g.png");
-        hats[7] = RGBPicture::getPicture("small_hat_70g.png");
-        hats[8] = RGBPicture::getPicture("small_hat_80g.png");
-        hats[9] = RGBPicture::getPicture("small_hat_90g.png");
+        hats[0] = hatPicture(0, true);
+        hats[1] = hatPicture(10, true);
+        hats[2] = hatPicture(20, true);
+        hats[3] = hatPicture(30, true);
+        hats[4] = hatPicture(40, true);
+        hats[5] = hatPicture(50, true);
+        hats[6] = hatPicture(60, true);
+        hats[7] = hatPicture(70, true);
+        hats[8] = hatPicture(80, true);
+        hats[9] = hatPicture(90, true);
     }
     else if (pos == SNOWMAN_RIGHT)
     {
-        hats[0] = RGBPicture::getPicture("small_hat_0.png");
-        hats[1] = RGBPicture::getPicture("small_hat_10.png");
-        hats[2] = RGBPicture::getPicture("small_hat_20.png");
-        hats[3] = RGBPicture::getPicture("small_hat_30.png");
-        hats[4] = RGBPicture::getPicture("small_hat_40.png");
-        hats[5] = RGBPicture::getPicture("small_hat_50.png");
-        hats[6] = RGBPicture::getPicture("small_hat_60.png");
-        hats[7] = RGBPicture::getPicture("small_hat_70.png");
-        hats[8] = RGBPicture::getPicture("small_hat_80.png");
-        hats[9] = RGBPicture::getPicture("small_hat_90.png");
+        hats[0] = hatPicture(0, false);
+        hats[1] = hatPicture(10, false);
+        hats[2] = hatPicture(20, false);
+        hats[3] = hatPicture(30, false);
+        hats[4] = hatPicture(40, false);
+        hats[5] = hatPicture(50, false);
+        hats[6] = hatPicture(60, false);
+        hats[7] = hatPicture(70, false);
+        hats[8] = hatPicture(80, false);
+        hats[9] = hatPicture(90, false);
     }
     else
     {
-        hats[0] = RGBPicture::getPicture("small_hat_0g.png");
-        hats[1] = RGBPicture::getPicture("small_hat_-10g.png");
-        hats[2] = RGBPicture::getPicture("small_hat_-20g.png");
-        hats[3] = RGBPicture::getPicture("small_hat_-30g.png");
-        hats[4] = RGBPicture::getPicture("small_hat_-40g.png");
-        hats[5] = RGBPicture::getPicture("small_hat_-50g.png");
-        hats[6] = RGBPicture::getPicture("small_hat_-60g.png");
-        hats[7] = RGBPicture::getPicture("small_hat_-70g.png");
-        hats[8] = RGBPicture::getPicture("small_hat_-80g.png");
-        hats[9] = RGBPicture::getPicture("small_hat_-90g.png");
+        hats[0] = hatPicture(0, true);
+        hats[1] = hatPicture(-10, true);
+        hats[2] = hatPicture(-20, true);
+        hats[3] = hatPicture(-30, true);
+        hats[4] = hatPicture(-40, true);
+        hats[5] = hatPicture(-50, true);
+        hats[6] = hatPicture(-60, true);
+        hats[7] = hatPicture(-70, true);
+        hats[8] = hatPicture(-80, true);
+        hats[9] = hatPicture(-90, true);
     }
     GenericGrid *snowman = getSnowmen(pos);
 
@@ -1177,10 +1177,10 @@ void Snowmen::drawSnowmen(int pos, bool withHat, int offset, int xShift, int ySh
 
     if (withHat)
     {
-        RGBPicture *hat = RGBPicture::getPicture("small_hat_0.png");
+        RGBPicture *hat = hatPicture(0, false);
         if (pos == SNOWMAN_LEFT || hatStolen)
         {
-            hat = RGBPicture::getPicture("small_hat_0g.png");
+            hat = hatPicture(0, true);
         }
         who->showPictureNow(*hat, 7 + xShift, -2 + topOffset + yShift, true);
     }
@@ -1990,6 +1990,11 @@ void Snowmen::do_it_snowmen()
     if (untilMidnight > 0 && untilMidnight <= SNOWMEN_FORCE_SNOWMAN_SECONDS && !who_right->isPlainSnowman())
     {
         snowmanForMidnight();
+        return;
+    }
+    if (santaHatTime() != santaHats)
+    {
+        changeHats(!santaHats);
         return;
     }
     if (untilMidnight > 0 && untilMidnight <= SNOWMEN_LAST_MOVE_SECONDS)
@@ -2906,7 +2911,7 @@ void Snowmen::stealHat()
         return;
     }
 
-    RGBPicture *hat = RGBPicture::getPicture("small_hat_0g.png");
+    RGBPicture *hat = hatPicture(0, true);
     const int startX = 7;  // Where hats sit on a snowman grid
     const int endX = SNOWMEN_WIDTH + SPLASH_GRID_WIDTH*4 + SKY_GRID_WIDTH*2 + 7;
     const int hatY = -2;
@@ -3526,6 +3531,51 @@ void Snowmen::snowmanForMidnight()
 }
 
 /*
+ * Santa hats for the last hour before Christmas and the rest of that night
+ */
+bool Snowmen::santaHatTime()
+{
+    if (timeinfo->isNewYears())
+        return false;
+    double until = timeinfo->getSecondsUntilExact();
+    return until <= SANTA_HATS_BEFORE_SECONDS && until > -SANTA_HATS_AFTER_SECONDS;
+}
+
+/*
+ * The hat picture at an angle (as the small_hat_* and santa_hat_* files
+ * are named). green is the left snowman's (mirrored for Santa hats).
+ */
+RGBPicture *Snowmen::hatPicture(int angle, bool green)
+{
+    char name[40];
+    snprintf(name, sizeof(name), "%s_hat_%d%s.png", santaHats ? "santa" : "small", angle, green ? "g" : "");
+    return RGBPicture::getPicture(name);
+}
+
+/*
+ * Old hats vanish, the new ones drop on
+ */
+void Snowmen::changeHats(bool santa)
+{
+    strcpy(message2, santa ? "Santa Hats On" : "Santa Hats Off");
+    lockSnowmen();
+    for (int pos = SNOWMAN_LEFT; pos <= SNOWMAN_RIGHT; pos++)
+    {
+        snowmen[pos]->setBackground(RGBColor::BLACK);
+        drawSnowmen(pos, false);
+    }
+    santaHats = santa;
+    if (santa)
+        skyText("Santa hats on! Christmas is almost here!", RGBColor::RED);
+    releaseSnowmen();
+    placeHatBack(SNOWMAN_LEFT);
+    placeHatBack(SNOWMAN_RIGHT);
+    hatStolen = false;
+    write_data(santa ? 1.5 : 0.1);
+    getSkyGrid()->setBackground(RGBColor::BLACK);
+}
+
+/*
  * Just before the truce: clean up the yard, then wait
  */
 bool Snowmen::midnightWait()
@@ -3555,6 +3605,8 @@ void Snowmen::midnightShow()
     // Normally done before the truce, but we may have come in late
     if (!who_right->isPlainSnowman())
         snowmanForMidnight();
+    if (santaHatTime() != santaHats)
+        changeHats(!santaHats);
     while (midnightWait())
         ;
     getSkyGrid()->setBackground(RGBColor::BLACK);

@@ -36,6 +36,8 @@ Driven by seconds until zero (`TimeInfo::getMidnightPhase()`), so it works the s
 - T−15 to T−1: all of them show the same number at the same moment, in the color from `GenericGrid::countdownColor()`.
 - Zero: garage fireworks (`showFireworks()`), the sign scrolls the greeting, and the large grid goes dark.
 - Snowmen: only short moves from `SNOWMEN_WIND_DOWN_SECONDS`, then a truce with white flags at T−60. They bob to the count, and the last snowballs meet over the sky at zero. Then fireworks, confetti from both cannons, and snow (`Snowmen::midnightShow()`).
+- Snowmen wear Santa hats from `SANTA_HATS_BEFORE_SECONDS` before Christmas until the morning (not New Year's). Hat pictures go through `Snowmen::hatPicture(angle, green)`: `small_hat_*` or `santa_hat_*` (made by a script; same 35×35 layout and angles).
+- After zero the display runs all that night, then each night until 1am until New Year mode is switched on (`TimeInfo::isDisplayHours`).
 - Preview the snowmen part with `tools/preview/preview.sh OUT midnight [SECONDS]`, which runs on a fake clock.
 
 ## Snowmen yard geometry
@@ -68,7 +70,7 @@ Grids from left to right: left snowman (47×95), left splash (24×48), sky (96×
 
 ## Clock milestones
 
-`TimeInfo::isMilestone()` marks round numbers, repeated digits and digit runs. The sign, garage sign and clock all build up to and celebrate these (`MILESTONE_CELEBRATE_SECONDS`). Milestones are skipped in no-show mode.
+`TimeInfo::isMilestone()` marks round numbers, repeated digits and digit runs. Under 10,000 only a hand-picked list counts (8888, 3600 "one hour to go", 999 "3 digits left", 300 …); `MessageGenerator::getMilestoneNote()` gives the time-based ones their words. The sign, garage sign and clock all build up to and celebrate these (`MILESTONE_CELEBRATE_SECONDS`). Milestones are skipped in no-show mode.
 
 ## Working with the user
 
