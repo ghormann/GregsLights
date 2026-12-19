@@ -45,6 +45,7 @@ struct Firework
     int age, life;
     RGBColor *color;
     bool rocket;
+    bool hold;      /* Stays put (part of the finale's words) */
 };
 
 class GarageSign: public GenericGrid, public PowerCallbackInterface
@@ -80,7 +81,8 @@ private:
     void showMidnightReady();
     void showMidnightCount();
     void showFireworks();
-    void setMidnightText(const std::string &text, int fontSize, int y);
+    void setMidnightText(const std::string &text, int fontSize, int y, const std::string &text2 = "", int fontSize2 = 0, int y2 = 0);
+    void sparkleWords(const std::string &text, int fontSize, int y);
     void drawMidnightText(RGBColor *color);
     void launchRocket();
     void burstFirework(double x, double y, int count);

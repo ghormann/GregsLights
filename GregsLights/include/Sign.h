@@ -60,6 +60,9 @@ class Sign: public GenericGrid
         int countNameVisit(const std::string &name);
         void milestoneShow(int milestone);
         void showCentered(RGBColor *fgColor, RGBColor *bgColor, const std::string &text);
+        void celebrate();
+        void candyStripes(double since);
+        void flashGreeting(double since);
         std::map<std::string, int> nameVisits;
         int nameVisitsDay = -1;
         time_t lastMilestoneAnnounce = 0;

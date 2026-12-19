@@ -362,6 +362,128 @@ void Sign::toGo(clockUnits units)
 
 
 /*
+ * Midnight, for as long as the song: MERRY CHRISTMAS, then thank-you
+ * credits for everyone who texted a name tonight, then candy-cane stripes
+ * and the greeting flashing for the big finish
+ */
+void Sign::celebrate()
+{
+    RGBColor *colors[] = {RGBColor::RED, RGBColor::GREEN, RGBColor::YELLOW, RGBColor::BLUE, RGBColor::PURPLE, RGBColor::ORANGE};
+    double textSpeed = 0.02;
+    auto since = [this]() { return -timeInfo->getSecondsUntilExact(); };
+    auto celebrating = [this]() { return timeInfo->getMidnightPhase() == MIDNIGHT_CELEBRATE; };
+
+    sprintf(message, "Midnight!");
+    this->sendStatus();
+    while (celebrating() && since() < MIDNIGHT_ACT2_SECONDS - 3)
+    {
+        scrollMerry();
+    }
+
+    // Names texted tonight (most stay up past midnight for this)
+    std::vector<std::string> names;
+    for (auto &n : nameVisits)
+    {
+        std::string name = n.first;
+        transform(name.begin(), name.end(), name.begin(), ::toupper);
+        if (std::find(names.begin(), names.end(), name) == names.end())
+            names.push_back(name);
+    }
+    std::string greeting = (timeInfo->isNewYears() ? "HAPPY NEW YEAR!" : "MERRY CHRISTMAS!");
+    int i = 0;
+    while (celebrating() && since() < MIDNIGHT_ACT3_SECONDS - 3)
+    {
+        std::string text;
+        if (i == 0)
+            text = "THANK YOU FOR COUNTING WITH US!";
+        else if (names.empty())
+            text = (i % 2 ? greeting : "THANK YOU FOR COUNTING WITH US!");
+        else
+            text = "THANK YOU " + names[(i - 1) % names.size()] + "!";
+        snprintf(message, sizeof(message), "Midnight: %s", text.c_str());
+        this->sendStatus();
+        scrollText(colors[i % 6], RGBColor::BLACK, (char *)text.c_str(), textSpeed);
+        i++;
+    }
+
+    // Candy-cane stripes, with a goodnight in the middle
+    std::string goodnight = (timeInfo->isNewYears() ? "HAPPY NEW YEAR TO ALL, AND TO ALL A GOOD NIGHT!"
+                             : "MERRY CHRISTMAS TO ALL, AND TO ALL A GOOD NIGHT!");
+    bool saidGoodnight = false;
+    sprintf(message, "Midnight: Candy Cane");
+    this->sendStatus();
+    while (celebrating() && since() < MIDNIGHT_FINALE_SECONDS)
+    {
+        if (!saidGoodnight && since() >= MIDNIGHT_ACT3_SECONDS + 12 && since() < MIDNIGHT_FINALE_SECONDS - 20)
+        {
+            saidGoodnight = true;
+            scrollText(RGBColor::GREEN, RGBColor::BLACK, (char *)goodnight.c_str(), textSpeed);
+            continue;
+        }
+        candyStripes(since());
+        gridSleep(0.04);
+    }
+    sprintf(message, "Midnight: Finale");
+    this->sendStatus();
+    while (celebrating())
+    {
+        flashGreeting(since());
+        gridSleep(0.05);
+    }
+    setDummyBackground(RGBColor::BLACK);
+    setDisplayPosition(0, 0);
+}
+
+/*
+ * Red and white stripes sliding across, with a few sparkles
+ */
+void Sign::candyStripes(double since)
+{
+    int offset = (int)(since * 12);
+    lockGrid();
+    for (int x = 0; x < SIGN_WIDTH; x++)
+    {
+        for (int y = 0; y < SIGN_HEIGHT; y++)
+        {
+            bool red = ((x + y + offset) / 5) % 2 == 0;
+            putPixel(x, y, red ? RGBColor::RED : RGBColor::WHITE);
+        }
+    }
+    for (int k = 0; k < 4; k++)
+        putPixel(rand() % SIGN_WIDTH, rand() % SIGN_HEIGHT, RGBColor::YELLOW);
+    releaseGrid();
+}
+
+/*
+ * The big finish: a white flash, then MERRY / CHRISTMAS (or HAPPY / NEW
+ * YEAR) on two lines, swapping colors
+ */
+void Sign::flashGreeting(double since)
+{
+    bool newYear = timeInfo->isNewYears();
+    std::string top = (newYear ? "HAPPY" : "MERRY");
+    std::string bottom = (newYear ? "NEW YEAR" : "CHRISTMAS");
+    double t = since - MIDNIGHT_FINALE_SECONDS;
+    bool swap = ((int)(t * 4) % 2 == 1);
+    RGBColor *a = (newYear ? RGBColor::PURPLE : RGBColor::RED);
+    RGBColor *b = (newYear ? RGBColor::YELLOW : RGBColor::GREEN);
+
+    if (t < 0.4)
+    {
+        setDummyBackground(RGBColor::WHITE);
+    }
+    else
+    {
+        setDummyBackground(RGBColor::BLACK);
+        int w = writeTextSmall(RGBColor::BLACK, 0, SIGN_HEIGHT, top) - 1;
+        writeTextSmall(swap ? b : a, (SIGN_WIDTH - w) / 2, 1, top);
+        w = writeTextSmall(RGBColor::BLACK, 0, SIGN_HEIGHT, bottom) - 1;
+        writeTextSmall(swap ? a : b, (SIGN_WIDTH - w) / 2, 11, bottom);
+    }
+    setDisplayPosition(0, 0);
+}
+
+/*
  * Returns how many times this name has been shown tonight (including now).
  * The night rolls over at noon so late Christmas Eve counts as one night.
  */
@@ -515,12 +637,7 @@ void Sign::run()
     else if (phase == MIDNIGHT_CELEBRATE && celebratedFor != timeInfo->getTimeAtSecondsUntil(0))
     {
         celebratedFor = timeInfo->getTimeAtSecondsUntil(0);
-        sprintf(message, "Midnight!");
-        this->sendStatus();
-        for (int i = 0; i < 3; i++)
-        {
-            scrollMerry();
-        }
+        celebrate();
     }
     else if (numSeconds > MIDNIGHT_READY_SECONDS + 16 && numSeconds <= MIDNIGHT_READY_SECONDS + 30)
     {

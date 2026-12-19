@@ -41,8 +41,8 @@
 #define SNOWMEN_LAST_MOVE_SECONDS (MIDNIGHT_TRUCE_SECONDS + 12)
 /* A plain snowman always does midnight: anyone else is cannoned away from here (a shot takes about 22 seconds) */
 #define SNOWMEN_FORCE_SNOWMAN_SECONDS (MIDNIGHT_TRUCE_SECONDS + 35)
-/* Santa hats from an hour before Christmas until the morning (not for New Year's) */
-#define SANTA_HATS_BEFORE_SECONDS 3600
+/* Santa hats from 8 hours before Christmas until the morning (not for New Year's) */
+#define SANTA_HATS_BEFORE_SECONDS (8*3600)
 #define SANTA_HATS_AFTER_SECONDS (9*3600)
 #define SNOWMEN_LAST_THROW_SECONDS 2.0   /* Both throw, and the snowballs meet over the sky at zero */
 
@@ -279,6 +279,8 @@ private:
     void drawHeldBall(int pos);
     void drawRaisedArm(int pos, int handY, int handDx = 0);
     void drawWave(int pos, double wave);
+    void drawOrnament(double x, double y, RGBColor *color);
+    void drawPresent(double x, double y, RGBColor *box, RGBColor *ribbon);
     void skyTextOver(const std::string &text, RGBColor *color);
     void addBurst(double x, double y, int count, double speed);
     void addConfetti(double x, double y, int count);

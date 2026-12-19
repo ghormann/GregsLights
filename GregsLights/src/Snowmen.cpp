@@ -3525,7 +3525,16 @@ char * Snowmen::getMessageWho()
 #define MIDNIGHT_GREETING_SECONDS 6     /* Fireworks fill the sky, then it says Merry Christmas */
 #define MIDNIGHT_CANNON_SECONDS 21      /* Cannons drop in */
 #define MIDNIGHT_FIRE_SECONDS 23        /* ...and fire confetti */
-#define MIDNIGHT_SNOW_SECONDS 33        /* Cannons gone, snow starts */
+#define MIDNIGHT_SNOW_SECONDS 33        /* Cannons gone */
+#define MIDNIGHT_RALLY_SECONDS (MIDNIGHT_ACT2_SECONDS + 3)    /* Act 2: an ornament back and forth... */
+#define MIDNIGHT_RALLY_CROSS 3.0        /* ...this long each way */
+#define MIDNIGHT_GIFT_SECONDS (MIDNIGHT_ACT3_SECONDS + 2)     /* Act 3: presents thrown (the right one 1.5s later)... */
+#define MIDNIGHT_GIFT_FLIGHT 2.5        /* ...fly this long... */
+#define MIDNIGHT_GIFT_POP 1.2           /* ...and sit this long before they open */
+#define MIDNIGHT_GIFT_GROUND 84         /* Where presents land (middle of the box, yard inches) */
+#define MIDNIGHT_SNOW2_SECONDS (MIDNIGHT_ACT3_SECONDS + 8)    /* Snow starts */
+#define MIDNIGHT_WAVE_SECONDS (MIDNIGHT_ACT3_SECONDS + 12)    /* Waving goodnight */
+#define MIDNIGHT_FINAL_CANNON_SECONDS (MIDNIGHT_FINALE_SECONDS - 4)  /* Cannons drop in to fire at the finale */
 
 /*
  * Time for the truce (once for each midnight)
@@ -3752,6 +3761,7 @@ void Snowmen::countdownFrame(double until, std::vector<std::pair<double, double>
 void Snowmen::celebrateMidnight()
 {
     RGBColor *greetingColors[] = {RGBColor::RED, RGBColor::GREEN};
+    RGBColor *ornamentColors[] = {RGBColor::RED, RGBColor::YELLOW, RGBColor::BLUE, RGBColor::GREEN, RGBColor::PURPLE};
     bool newYear = timeinfo->isNewYears();
     std::string top = (newYear ? "HAPPY" : "MERRY");
     std::string bottom = (newYear ? "NEW YEAR!" : "CHRISTMAS!");
@@ -3759,14 +3769,38 @@ void Snowmen::celebrateMidnight()
     const double muzzleY = 27 * 2;
     const double muzzleX[2] = {SNOWMEN_WIDTH + 15*2, YARD_RIGHT_X - SPLASH_GRID_WIDTH*2 + (SPLASH_GRID_WIDTH - 1 - 15)*2};
     const double yardWidth = YARD_RIGHT_X + SNOWMEN_WIDTH;
-    bool fired = false;
+    const double skyLeft = SNOWMEN_WIDTH + SPLASH_GRID_WIDTH*2;
+    const double skyRight = skyLeft + SKY_GRID_WIDTH*2;
+    const std::pair<double, double> hand[2] = {{41, 17}, {YARD_RIGHT_X + SNOWMEN_WIDTH - 1 - 41, 17}};
+    bool fired = false, finaleFired = false;
     double nextBurst = 2.0;
     // The snowballs meet: a flash, then the big one and two more beside it
     struct { double at, x, y; int count; double speed; bool done; } opening[] = {
         {0.2, MIDNIGHT_MEET_X, MIDNIGHT_MEET_Y, 160, 4.5, false},
         {0.8, MIDNIGHT_MEET_X - 60, 4, 90, 3.0, false},
-        {1.3, MIDNIGHT_MEET_X + 60, -4, 90, 3.0, false}};
+        {1.3, MIDNIGHT_MEET_X + 60, -4, 90, 3.0, false},
+        {MIDNIGHT_FINALE_SECONDS, MIDNIGHT_MEET_X, -6, 160, 4.5, false},
+        {MIDNIGHT_FINALE_SECONDS + 0.4, MIDNIGHT_MEET_X - 60, 4, 90, 3.0, false},
+        {MIDNIGHT_FINALE_SECONDS + 0.8, MIDNIGHT_MEET_X + 60, -4, 90, 3.0, false}};
     std::vector<Spark> flakes;
+
+    // Act 2: an ornament goes back and forth over the sky, hand to hand
+    std::vector<std::pair<double, double>> rally = flightFrames({hand[SNOWMAN_LEFT], {skyLeft, 10},
+        {MIDNIGHT_MEET_X, MIDNIGHT_MEET_Y}, {skyRight, 10}, hand[SNOWMAN_RIGHT]});
+    // Act 3: each throws a present that lands by the other one
+    std::vector<std::pair<double, double>> gift[2];
+    gift[SNOWMAN_LEFT] = flightFrames({hand[SNOWMAN_LEFT], {skyLeft, 10}, {MIDNIGHT_MEET_X, MIDNIGHT_MEET_Y},
+        {skyRight, 10}, {YARD_RIGHT_X - SPLASH_GRID_WIDTH, MIDNIGHT_GIFT_GROUND}});
+    gift[SNOWMAN_RIGHT] = flightFrames({hand[SNOWMAN_RIGHT], {skyRight, 10}, {MIDNIGHT_MEET_X, MIDNIGHT_MEET_Y},
+        {skyLeft, 10}, {SNOWMEN_WIDTH + SPLASH_GRID_WIDTH, MIDNIGHT_GIFT_GROUND}});
+    const double giftAt[2] = {MIDNIGHT_GIFT_SECONDS, MIDNIGHT_GIFT_SECONDS + 1.5};
+    bool giftPopped[2] = {false, false};
+    RGBColor *giftColor[2] = {RGBColor::GREEN, RGBColor::RED};
+
+    // Stars twinkling in the sky during the rally
+    std::pair<int, int> stars[24];
+    for (auto &s : stars)
+        s = {rand() % SKY_GRID_WIDTH, rand() % SKY_GRID_HEIGHT};
 
     strcpy(message2, "Midnight!");
     sparks.clear();
@@ -3779,6 +3813,18 @@ void Snowmen::celebrateMidnight()
         double since = -timeinfo->getSecondsUntilExact();
         if (since >= MIDNIGHT_CELEBRATE_SECONDS)
             break;
+        bool rallying = (since >= MIDNIGHT_ACT2_SECONDS && since < MIDNIGHT_ACT3_SECONDS);
+        bool holdingGift = (since >= MIDNIGHT_ACT3_SECONDS && since < giftAt[SNOWMAN_RIGHT]);
+        bool waving = (since >= MIDNIGHT_WAVE_SECONDS);
+
+        if (since < MIDNIGHT_ACT2_SECONDS)
+            strcpy(message2, "Midnight!");
+        else if (rallying)
+            strcpy(message2, "Midnight: Rally");
+        else if (since < MIDNIGHT_FINALE_SECONDS)
+            strcpy(message2, "Midnight: Presents");
+        else
+            strcpy(message2, "Midnight: Finale");
 
         for (auto &o : opening)
         {
@@ -3788,9 +3834,10 @@ void Snowmen::celebrateMidnight()
                 o.done = true;
             }
         }
-        // More until the cannons come: anywhere at first, then only over
-        // the splash grids so the sky can say Merry Christmas
-        if (since >= nextBurst && since < MIDNIGHT_CANNON_SECONDS - 1)
+        // More bursts in act 1 (only over the splash grids while the sky has words)
+        bool burstTime = (since < MIDNIGHT_CANNON_SECONDS - 1) || (since >= MIDNIGHT_SNOW_SECONDS && since < MIDNIGHT_ACT2_SECONDS - 2)
+                         || (since >= MIDNIGHT_FINALE_SECONDS + 1 && since < MIDNIGHT_CELEBRATE_SECONDS - 4);
+        if (since >= nextBurst && burstTime)
         {
             int where = rand() % (since < MIDNIGHT_GREETING_SECONDS ? 3 : 2);
             if (where == 2)
@@ -3807,8 +3854,25 @@ void Snowmen::celebrateMidnight()
             addConfetti(muzzleX[SNOWMAN_LEFT], muzzleY, 80);
             addConfetti(muzzleX[SNOWMAN_RIGHT], muzzleY, 80);
         }
+        if (!finaleFired && since >= MIDNIGHT_FINALE_SECONDS)
+        {
+            finaleFired = true;
+            addConfetti(muzzleX[SNOWMAN_LEFT], muzzleY, 120);
+            addConfetti(muzzleX[SNOWMAN_RIGHT], muzzleY, 120);
+        }
+        // Presents open
+        for (int pos = SNOWMAN_LEFT; pos <= SNOWMAN_RIGHT; pos++)
+        {
+            if (!giftPopped[pos] && since >= giftAt[pos] + MIDNIGHT_GIFT_FLIGHT + MIDNIGHT_GIFT_POP)
+            {
+                giftPopped[pos] = true;
+                auto &at = gift[pos].back();
+                addBurst(at.first, at.second - 4, 60, 2.0);
+                addConfetti(at.first, at.second - 4, 40);
+            }
+        }
         // Snow, falling all over the yard
-        if (since >= MIDNIGHT_SNOW_SECONDS && flakes.size() < 70 && rand() % 2 == 0)
+        if (since >= MIDNIGHT_SNOW2_SECONDS && flakes.size() < 70 && rand() % 2 == 0)
         {
             Spark f = {(double)(rand() % (int) yardWidth), -SNOWMAN_SKY_RAISE - 1.0, 0, 0.5 + (rand() % 40) / 100.0,
                        rand() % 100, 0, RGBColor::WHITE, 0, 1, false};
@@ -3825,28 +3889,96 @@ void Snowmen::celebrateMidnight()
         }
 
         lockSnowmen();
-        throwing = (since >= MIDNIGHT_SNOW_SECONDS && canThrow(SNOWMAN_RIGHT));  // Waving arm replaces its own
+        throwing = ((rallying || holdingGift || waving) && canThrow(SNOWMAN_RIGHT));  // Our arm replaces its own
         redrawYard(hatStatus[SNOWMAN_RIGHT]);
 
+        if (rallying)
+        {
+            // Bopping along to the song, arms up to catch
+            int bob = ((int)(since * 2) % 2);
+            for (int pos = SNOWMAN_LEFT; pos <= SNOWMAN_RIGHT; pos++)
+            {
+                snowmen[pos]->setBackground(RGBColor::BLACK);
+                drawSnowmen(pos, hatStatus[pos], bob);
+                if (canThrow(pos))
+                    drawRaisedArm(pos, 21);
+            }
+            for (int i = 0; i < 24; i++)
+            {
+                double twinkle = sin(since * 3 + i * 1.7);
+                if (twinkle > 0.2)
+                    skyGrid->getPixal(stars[i].first, stars[i].second)->set(i % 3 ? RGBColor::WHITE : RGBColor::YELLOW);
+            }
+        }
+        if (holdingGift)
+        {
+            for (int pos = SNOWMAN_LEFT; pos <= SNOWMAN_RIGHT; pos++)
+            {
+                if (canThrow(pos))
+                    drawRaisedArm(pos, 21);
+            }
+        }
+        if (waving)
+        {
+            drawWave(SNOWMAN_LEFT, since * 8);
+            drawWave(SNOWMAN_RIGHT, since * 8 + 1.5);
+        }
+
+        // Cannons: confetti for everybody in act 1, then again for the finale
+        double cannonAt = -1, fireAt = 0;
         if (since >= MIDNIGHT_CANNON_SECONDS && since < MIDNIGHT_SNOW_SECONDS)
         {
+            cannonAt = MIDNIGHT_CANNON_SECONDS;
+            fireAt = MIDNIGHT_FIRE_SECONDS;
+        }
+        else if (since >= MIDNIGHT_FINAL_CANNON_SECONDS)
+        {
+            cannonAt = MIDNIGHT_FINAL_CANNON_SECONDS;
+            fireAt = MIDNIGHT_FINALE_SECONDS;
+        }
+        if (cannonAt >= 0)
+        {
             // Drop in, then flash and recoil when they fire
-            int drop = (int) fmin(0, -48 + (since - MIDNIGHT_CANNON_SECONDS) * 80);
-            double afterFire = since - MIDNIGHT_FIRE_SECONDS;
+            int drop = (int) fmin(0, -48 + (since - cannonAt) * 80);
+            double afterFire = since - fireAt;
             int recoil = (afterFire >= 0 && afterFire < 0.3 ? 2 : 0);
             int flash = (afterFire >= 0 && afterFire < 0.25 ? 4 - (int)(afterFire * 12) : 0);
             drawCannon(SNOWMAN_LEFT, drop, recoil, flash);
             drawCannon(SNOWMAN_RIGHT, drop, recoil, flash);
         }
-        if (since >= MIDNIGHT_SNOW_SECONDS)
-        {
-            drawWave(SNOWMAN_LEFT, since * 8);
-            drawWave(SNOWMAN_RIGHT, since * 8 + 1.5);
-        }
         if (since < 0.2)
         {
             drawBallInYard(MIDNIGHT_MEET_X, MIDNIGHT_MEET_Y, 4 + since * 100, RGBColor::WHITE);
         }
+
+        // The ornament: held, then thrown across, MIDNIGHT_RALLY_CROSS seconds each way
+        if (rallying && since >= MIDNIGHT_RALLY_SECONDS)
+        {
+            double t = since - MIDNIGHT_RALLY_SECONDS;
+            int crossing = (int)(t / MIDNIGHT_RALLY_CROSS);
+            double done = (t - crossing * MIDNIGHT_RALLY_CROSS) / MIDNIGHT_RALLY_CROSS;
+            if (MIDNIGHT_RALLY_SECONDS + (crossing + 1) * MIDNIGHT_RALLY_CROSS > MIDNIGHT_ACT3_SECONDS)
+                done = 1;   // Caught the last one: hold it
+            int i = (int) round(done * (rally.size() - 1));
+            auto &at = rally[crossing % 2 == 0 ? i : rally.size() - 1 - i];
+            drawOrnament(at.first, at.second, ornamentColors[crossing % 5]);
+        }
+        else if (rallying)
+        {
+            drawOrnament(hand[SNOWMAN_LEFT].first, hand[SNOWMAN_LEFT].second, ornamentColors[0]);
+        }
+
+        // Presents: held up, thrown, land, then open
+        for (int pos = SNOWMAN_LEFT; pos <= SNOWMAN_RIGHT; pos++)
+        {
+            if (since < MIDNIGHT_ACT3_SECONDS || giftPopped[pos] || (!canThrow(pos) && since < giftAt[pos]))
+                continue;
+            double done = (since - giftAt[pos]) / MIDNIGHT_GIFT_FLIGHT;
+            done = fmax(0, fmin(1, done));
+            auto &at = gift[pos][(int) round(done * (gift[pos].size() - 1))];
+            drawPresent(at.first, at.second, giftColor[pos], RGBColor::YELLOW);
+        }
+
         drawSparks();
         for (auto &f : flakes)
         {
@@ -3854,7 +3986,9 @@ void Snowmen::celebrateMidnight()
                 drawBallInYard(f.x, f.y, 0.5, RGBColor::WHITE);
         }
 
-        if (since >= MIDNIGHT_GREETING_SECONDS && since < MIDNIGHT_CANNON_SECONDS)
+        // The sky
+        if ((since >= MIDNIGHT_GREETING_SECONDS && since < MIDNIGHT_CANNON_SECONDS)
+                || (since >= MIDNIGHT_SNOW_SECONDS && since < MIDNIGHT_ACT2_SECONDS))
         {
             int c = (int) since % 2;
             skyLine(top, 2, greetingColors[c]);
@@ -3865,13 +3999,27 @@ void Snowmen::celebrateMidnight()
             skyLine("EVERYBODY", 2, RGBColor::YELLOW);
             skyLine("WINS!", 13, RGBColor::YELLOW);
         }
-        else if (since >= MIDNIGHT_SNOW_SECONDS && since < MIDNIGHT_SNOW_SECONDS + 13)
+        else if (since >= MIDNIGHT_ACT2_SECONDS && since < MIDNIGHT_RALLY_SECONDS)
+        {
+            skyTextOver("Let's play catch!", RGBColor::WHITE);
+        }
+        else if (since >= MIDNIGHT_ACT3_SECONDS && since < giftAt[SNOWMAN_LEFT] + 0.5)
+        {
+            skyTextOver("Presents!", RGBColor::GREEN);
+        }
+        else if (since >= MIDNIGHT_WAVE_SECONDS && since < MIDNIGHT_WAVE_SECONDS + 14)
         {
             skyTextOver(everybody, RGBColor::WHITE);
         }
-        else if (since >= MIDNIGHT_SNOW_SECONDS + 13)
+        else if (since >= MIDNIGHT_WAVE_SECONDS + 14 && since < MIDNIGHT_FINALE_SECONDS)
         {
             skyTextOver("Thanks for counting with us!", RGBColor::GREEN);
+        }
+        else if (since >= MIDNIGHT_FINALE_SECONDS + 1.5)
+        {
+            int c = (int) since % 2;
+            skyLine("Goodnight!", 2, RGBColor::WHITE);
+            skyLine(newYear ? "Happy New Year!" : "Merry Christmas!", 13, greetingColors[c]);
         }
         releaseSnowmen();
         write_data(MIDNIGHT_FRAME);
@@ -3882,6 +4030,35 @@ void Snowmen::celebrateMidnight()
     lockSnowmen();
     redrawYard(hatStatus[SNOWMAN_RIGHT]);
     releaseSnowmen();
+}
+
+/*
+ * A Christmas ornament: a shiny ball with a little cap on top
+ * Note: Assumes snowmen are locked
+ */
+void Snowmen::drawOrnament(double x, double y, RGBColor *color)
+{
+    drawBallInYard(x, y, 3.0, color);
+    drawBallInYard(x - 1, y - 1, 0.6, RGBColor::WHITE);   // Shine
+    drawBallInYard(x, y - 3.5, 0.8, RGBColor::YELLOW);    // Cap
+}
+
+/*
+ * A wrapped present centered on x,y (yard inches), with a ribbon and a bow
+ * Note: Assumes snowmen are locked
+ */
+void Snowmen::drawPresent(double x, double y, RGBColor *box, RGBColor *ribbon)
+{
+    for (int dx = -5; dx <= 5; dx++)
+    {
+        for (int dy = -4; dy <= 5; dy++)
+        {
+            bool onRibbon = (abs(dx) <= 1 || abs(dy) <= 1);
+            drawBallInYard(x + dx, y + dy, 0.5, onRibbon ? ribbon : box);
+        }
+    }
+    drawBallInYard(x - 2, y - 6, 1.2, ribbon);
+    drawBallInYard(x + 2, y - 6, 1.2, ribbon);
 }
 
 /*

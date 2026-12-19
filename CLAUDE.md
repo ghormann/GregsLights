@@ -35,11 +35,14 @@ C++ (C++0x, pthreads) program that drives our Christmas display: the countdown c
 Driven by seconds until zero (`TimeInfo::getMidnightPhase()`), so it works the same for Christmas and New Year's. The timings are the `MIDNIGHT_*` defines in `TimeInfo.h`.
 - T−90 to T−16: the large grid (otherwise run by another controller), the sign and the garage show "get ready" words while a fuse burns towards a firecracker (`GenericGrid::midnightCountdown()`, `GarageSign::showMidnightReady()`).
 - T−15 to T−1: all of them show the same number at the same moment, in the color from `GenericGrid::countdownColor()`.
-- Zero: garage fireworks (`showFireworks()`), the sign scrolls the greeting, and the large grid goes dark.
-- Snowmen: only short moves from `SNOWMEN_WIND_DOWN_SECONDS`, then a truce with white flags at T−60. They bob to the count, and the last snowballs meet over the sky at zero. Then fireworks, confetti from both cannons, and snow (`Snowmen::midnightShow()`).
+- Zero to `MIDNIGHT_CELEBRATE_SECONDS` (3 minutes, the length of the midnight song) in three acts, `MIDNIGHT_ACT2_SECONDS` and `MIDNIGHT_ACT3_SECONDS` apart, building to `MIDNIGHT_FINALE_SECONDS` (2:50). The large grid goes dark at zero.
+  - Sign (`Sign::celebrate()`): MERRY CHRISTMAS, then "THANK YOU NAME!" for every name texted tonight, then candy-cane stripes and a goodnight, then the greeting flashing.
+  - Garage (`showFireworks()`): fireworks with the greeting, then the greeting in other languages, then a grand finale that leaves the greeting written in sparks.
+  - Clock: colors chase along 0000000 with the strobe, then sparkling purple zeros.
+- Snowmen: only short moves from `SNOWMEN_WIND_DOWN_SECONDS`, then a truce with white flags at T−60. They bob to the count, and the last snowballs meet over the sky at zero. Then (`Snowmen::celebrateMidnight()`) fireworks and confetti cannons; a rally tossing an ornament over the sky; a present exchange, snow and waving; and both cannons again at the finale.
 - Snowmen wear Santa hats from `SANTA_HATS_BEFORE_SECONDS` before Christmas until the morning (not New Year's). Hat pictures go through `Snowmen::hatPicture(angle, green)`: `small_hat_*` or `santa_hat_*` (made by a script; same 35×35 layout and angles).
 - Last day: `MessageGenerator::getSantaTracker()` says where Santa is (where it's midnight now, worked out from the local UTC offset), or where it's already the new year. The sign's rotation and the sky share it, at most once every `SANTA_TRACKER_GAP_SECONDS` (`GREGSLIGHTS_SANTA_GAP=30` shortens it for testing).
-- Last hour (`CLOCK_SECONDS_ONLY`): the clock stays in seconds, red for the last minute; the garage sign shows MM:SS to go instead of the power (`showLastHour()`). After zero the clock strobes for `CLOCK_STROBE_SECONDS`, then shows `12 25` (or the new year).
+- Last hour (`CLOCK_SECONDS_ONLY`): the clock stays in seconds, red for the last minute; the garage sign shows MM:SS to go instead of the power (`showLastHour()`). After zero the clock strobes for `CLOCK_STROBE_SECONDS`, then sparkling purple zeros (no strobe).
 - After zero the display runs all that night, then each night until 1am until New Year mode is switched on (`TimeInfo::isDisplayHours`).
 - Preview the snowmen part with `tools/preview/preview.sh OUT midnight [SECONDS]`, which runs on a fake clock.
 

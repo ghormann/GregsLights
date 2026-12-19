@@ -1058,10 +1058,10 @@ void GarageSign::test()
  * Draws text once with TrueType (too slow to do every frame) and keeps how
  * lit each light is, so frames can put it on top in any color
  */
-void GarageSign::setMidnightText(const std::string &text, int fontSize, int y)
+void GarageSign::setMidnightText(const std::string &text, int fontSize, int y, const std::string &text2, int fontSize2, int y2)
 {
-    char key[200];
-    snprintf(key, sizeof(key), "%s/%d/%d", text.c_str(), fontSize, y);
+    char key[300];
+    snprintf(key, sizeof(key), "%s/%d/%d/%s/%d/%d", text.c_str(), fontSize, y, text2.c_str(), fontSize2, y2);
     if (midnightTextKey == key)
         return;
     midnightTextKey = key;
@@ -1070,6 +1070,8 @@ void GarageSign::setMidnightText(const std::string &text, int fontSize, int y)
     setBackground(RGBColor::BLACK);
     if (!text.empty())
         writeCentered(RGBColor::WHITE, y, text, fontSize);
+    if (!text2.empty())
+        writeCentered(RGBColor::WHITE, y2, text2, fontSize2);
     for (int pos = 0; pos < GARAGE_PIXELS; pos++)
     {
         midnightText[pos] = pixals[pos]->getRed();   // Bulbs stop at 100
@@ -1161,16 +1163,32 @@ void GarageSign::showMidnightCount()
 }
 
 /*
- * Zero! Fireworks across the whole sign, with the greeting on top
+ * Zero! For as long as the midnight song:
+ *   - fireworks across the whole sign, with the greeting on top
+ *   - from MIDNIGHT_ACT2_SECONDS, the greeting in other languages over
+ *     gentler fireworks
+ *   - from MIDNIGHT_ACT3_SECONDS, rockets faster and faster until
+ *     MIDNIGHT_FINALE_SECONDS, when the last bursts leave the greeting
+ *     written in sparks
  */
 void GarageSign::showFireworks()
 {
+    static const char *christmas[][2] = {{"Feliz Navidad!", "Spanish"}, {"Joyeux Noël!", "French"},
+        {"Frohe Weihnachten!", "German"}, {"Buon Natale!", "Italian"}, {"Feliz Natal!", "Portuguese"},
+        {"Vrolijk Kerstfeest!", "Dutch"}, {"God Jul!", "Swedish"}, {"Mele Kalikimaka!", "Hawaiian"},
+        {"Nollaig Shona!", "Irish"}, {"Merry Christmas!", "...and from all of us"}};
+    static const char *newYears[][2] = {{"¡Feliz Año Nuevo!", "Spanish"}, {"Bonne Année!", "French"},
+        {"Frohes neues Jahr!", "German"}, {"Felice Anno Nuovo!", "Italian"}, {"Feliz Ano Novo!", "Portuguese"},
+        {"Gelukkig Nieuwjaar!", "Dutch"}, {"Gott Nytt År!", "Swedish"}, {"Hauoli Makahiki Hou!", "Hawaiian"},
+        {"Athbhliain Faoi Mhaise!", "Irish"}, {"Happy New Year!", "...and from all of us"}};
+    RGBColor *languageColors[] = {RGBColor::RED, RGBColor::GREEN, RGBColor::YELLOW, RGBColor::BLUE, RGBColor::PURPLE, RGBColor::ORANGE};
     RGBColor *greetingColors[] = {RGBColor::RED, RGBColor::GREEN};
     bool newYear = timeInfo->isNewYears();
     std::string greeting = (newYear ? "HAPPY NEW YEAR!" : "MERRY CHRISTMAS!");
     std::string second = (newYear ? "Welcome to " + std::to_string(timeInfo->getNextYear()) + "!"
                           : "Thanks for counting with us!");
     int frame = 0;
+    bool finale = false;
 
     // Start with a sky full
     fireworks.clear();
@@ -1181,32 +1199,105 @@ void GarageSign::showFireworks()
     while (timeInfo->getMidnightPhase() == MIDNIGHT_CELEBRATE)
     {
         double since = -timeInfo->getSecondsUntilExact();
-        snprintf(message, sizeof(message), "Midnight: Fireworks");
+        RGBColor *textColor = RGBColor::WHITE;
 
-        // A new rocket every half second or so
-        if (frame % 12 == 0 || rand() % 25 == 0)
-            launchRocket();
-        stepFireworks();
+        if (since < MIDNIGHT_ACT2_SECONDS)
+        {
+            snprintf(message, sizeof(message), "Midnight: Fireworks");
+            // A new rocket every half second or so
+            if (frame % 12 == 0 || rand() % 25 == 0)
+                launchRocket();
 
-        // The greeting after the first bursts, then swap every 6 seconds
-        bool first = ((int)(since / 6) % 2 == 0);
-        if (since < 1.2)
+            // The greeting after the first bursts, then swap every 6 seconds
+            bool first = ((int)(since / 6) % 2 == 0);
+            if (since < 1.2)
+                setMidnightText("", 30, 0);
+            else if (first)
+                setMidnightText(greeting, 28, 12);   // Leaves room around it for the fireworks
+            else
+                setMidnightText(second, 26, 9);
+            if (first)
+                textColor = greetingColors[(int) since % 2];
+        }
+        else if (since < MIDNIGHT_ACT3_SECONDS)
+        {
+            // Around the world, 6 seconds each, with a few fireworks
+            int i = (int)((since - MIDNIGHT_ACT2_SECONDS) / 6) % 10;
+            std::string phrase = (newYear ? newYears[i][0] : christmas[i][0]);
+            std::string language = (newYear ? newYears[i][1] : christmas[i][1]);
+            int size = 28;
+            while (size > 16 && getTextWidthNew(phrase, size) > GARAGE_SIGN_WIDTH - 10)
+                size--;
+            setMidnightText(phrase, size, 3, language, 13, 33);
+            textColor = languageColors[i % 6];
+            snprintf(message, sizeof(message), "Midnight: %s", phrase.c_str());
+            if (frame % 40 == 0)
+                launchRocket();
+        }
+        else if (since < MIDNIGHT_FINALE_SECONDS)
+        {
+            // The grand finale: faster and faster
+            snprintf(message, sizeof(message), "Midnight: Grand Finale");
             setMidnightText("", 30, 0);
-        else if (first)
-            setMidnightText(greeting, 28, 12);   // Leaves room around it for the fireworks
-        else
-            setMidnightText(second, 26, 9);
+            int every = (int) fmax(2, 12 - (since - MIDNIGHT_ACT3_SECONDS) / 4);
+            if (frame % every == 0)
+                launchRocket();
+        }
+        else if (!finale)
+        {
+            // The last bursts leave the greeting behind in sparks
+            finale = true;
+            snprintf(message, sizeof(message), "Midnight: Finale");
+            setMidnightText("", 30, 0);
+            for (int k = 0; k < 5; k++)
+                burstFirework(35 + k * 70, 10 + rand() % 20, 90);
+            if (newYear)
+                sparkleWords(std::to_string(timeInfo->getNextYear()), 44, 1);
+            else
+                sparkleWords("MERRY CHRISTMAS!", 30, 8);
+        }
+        stepFireworks();
 
         this->lockGrid();
         setBackground(RGBColor::BLACK);
         drawFireworks();
-        drawMidnightText(first ? greetingColors[(int) since % 2] : RGBColor::WHITE);
+        drawMidnightText(textColor);
         this->releaseGrid();
 
         frame++;
         gjhSleep(0.04);
     }
     fireworks.clear();
+}
+
+/*
+ * Words made of sparks that stay put, twinkle, then fade out
+ */
+void GarageSign::sparkleWords(const std::string &text, int fontSize, int y)
+{
+    RGBColor *christmas[] = {RGBColor::RED, RGBColor::GREEN, RGBColor::WHITE, RGBColor::YELLOW};
+    RGBColor *rainbow[] = {RGBColor::RED, RGBColor::YELLOW, RGBColor::BLUE, RGBColor::PURPLE};
+    bool newYear = timeInfo->isNewYears();
+    setMidnightText(text, fontSize, y);
+    for (int x = 0; x < GARAGE_SIGN_WIDTH; x++)
+    {
+        for (int yy = 0; yy < GARAGE_SIGN_HEIGHT; yy++)
+        {
+            if (midnightText[yy * GARAGE_SIGN_WIDTH + x] < 50)
+                continue;
+            Firework f;
+            f.x = x;
+            f.y = yy;
+            f.vx = f.vy = 0;
+            f.age = -(rand() % 8);   // Appear over a few frames
+            f.life = (int)((MIDNIGHT_CELEBRATE_SECONDS - MIDNIGHT_FINALE_SECONDS - 0.5) / 0.04);
+            f.color = (newYear ? rainbow : christmas)[rand() % 4];
+            f.rocket = false;
+            f.hold = true;
+            fireworks.push_back(f);
+        }
+    }
+    setMidnightText("", 30, 0);
 }
 
 /*
@@ -1223,6 +1314,7 @@ void GarageSign::launchRocket()
     f.life = 80;
     f.color = RGBColor::ORANGE;
     f.rocket = true;
+    f.hold = false;
     fireworks.push_back(f);
 }
 
@@ -1245,6 +1337,7 @@ void GarageSign::burstFirework(double x, double y, int count)
         f.life = 25 + rand() % 16;
         f.color = (i % 2 ? a : b);
         f.rocket = false;
+        f.hold = false;
         fireworks.push_back(f);
     }
 }
@@ -1255,9 +1348,15 @@ void GarageSign::stepFireworks()
     std::vector<std::pair<double, double>> bursts;
     for (auto &f : fireworks)
     {
+        f.age++;
+        if (f.hold)
+        {
+            if (f.age < f.life)
+                next.push_back(f);
+            continue;
+        }
         f.x += f.vx;
         f.y += f.vy;
-        f.age++;
         if (f.rocket)
         {
             f.vy += 0.03;
@@ -1288,6 +1387,22 @@ void GarageSign::drawFireworks()
     for (auto &f : fireworks)
     {
         int x = (int) round(f.x), y = (int) round(f.y);
+        if (f.age < 0)
+            continue;
+        if (f.hold)
+        {
+            // Twinkle, and fade over the last 40%
+            double fade = (f.age < f.life * 0.6 ? 1.0 : 1.0 - (f.age - f.life * 0.6) / (f.life * 0.4));
+            if (rand() % 12 == 0 || (fade < 0.5 && rand() % 3 == 0))
+                putPixel(x, y, rand() % 2 ? RGBColor::WHITE : RGBColor::BLACK);
+            else
+            {
+                fade = (fade < 0.3 ? 0.3 : fade);
+                RGBColor c((int)(f.color->getRed() * fade), (int)(f.color->getGreen() * fade), (int)(f.color->getBlue() * fade));
+                putPixel(x, y, &c);
+            }
+            continue;
+        }
         if (f.rocket)
         {
             // Bright head with a short tail

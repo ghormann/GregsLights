@@ -33,7 +33,7 @@
 enum clockUnits {SECONDS, MINUTES, HOURS, DAYS};
 
 #define CLOCK_RED_SECONDS 60         /* Red for the last minute */
-#define CLOCK_STROBE_SECONDS 300     /* Sparkle and strobe this long after zero, then show the date (or year) */
+#define CLOCK_STROBE_SECONDS MIDNIGHT_CELEBRATE_SECONDS  /* Colors chase and strobe this long after zero, then plain zeros */
 
 class CountdownClock
 {

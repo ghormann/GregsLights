@@ -174,36 +174,33 @@ void CountdownClock::tick()
         sprintf(message, celebrating ? "Milestone!" : "Running");
         if (num_seconds <= 0 && timeinfo->getSecondsPast() >= CLOCK_STROBE_SECONDS)
         {
-            // Done celebrating: the date (or the new year) for the rest of the night
-            this->sparkel = false;
+            // Done celebrating: sparkling purple zeros for the rest of the night (no strobe)
+            this->sparkel = true;
+            this->reset = true; /* Redraw every tick so the sparkle moves */
             special[SPECIAL_STROBE]->setIntensity(0);
-            if (timeinfo->isNewYears())
-            {
-                sprintf(message, "Showing the year");
-                snprintf(seconds_c, sizeof(seconds_c), "  %4d ", timeinfo->getNextYear());
-                overrideColor = RGBColor::PURPLE;
-            }
-            else
-            {
-                sprintf(message, "Showing 12 25");
-                sprintf(seconds_c, " 12 25 ");
-            }
+            sprintf(message, "Showing zeros");
+            overrideColor = RGBColor::PURPLE;
             for (int i = 0; i < 7; i++)
             {
-                if (!timeinfo->isNewYears())
-                    overrideColor = (i < 3 ? RGBColor::RED : RGBColor::GREEN);
-                setDigit(i, isblank(seconds_c[i]) ? -1 : seconds_c[i] - '0');
+                setDigit(i, 0);
             }
             return;
         }
         if (num_seconds <= 0)
         {
-            num_seconds = 0;
+            // Colors chase along the zeros through the midnight song
+            static RGBColor *chase[] = {RGBColor::RED, RGBColor::GREEN, RGBColor::PURPLE, RGBColor::BLUE,
+                                        RGBColor::ORANGE, RGBColor::YELLOW};
+            int step = (int)(-timeinfo->getSecondsUntilExact() * 4);
             this->sparkel = true;
             this->reset = true; /* Force faster update */
-            overrideColor = RGBColor::PURPLE;
-            sprintf(seconds_c, "0000000");
             special[SPECIAL_STROBE]->setIntensity(100);
+            for (int i = 0; i < 7; i++)
+            {
+                overrideColor = chase[(i + step) % 6];
+                setDigit(i, 0);
+            }
+            return;
         }
         else
         {
