@@ -4,6 +4,9 @@ on:
   release:
     types: [published]
 
+permissions:
+  contents: read
+
 env:
   REGISTRY: docker.thehormanns.net
   IMAGE_NAME: greglights
