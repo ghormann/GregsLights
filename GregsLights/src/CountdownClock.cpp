@@ -172,12 +172,13 @@ void CountdownClock::tick()
         reset = false;
         this->special[SPECIAL_SIGN_ON]->setIntensity(100);
         sprintf(message, celebrating ? "Milestone!" : "Running");
-        if (num_seconds <= 0 && timeinfo->getSecondsPast() >= CLOCK_STROBE_SECONDS)
+        if (num_seconds <= 0 && timeinfo->getSecondsPast() >= CLOCK_CHASE_SECONDS)
         {
-            // Done celebrating: sparkling purple zeros for the rest of the night (no strobe)
+            // Done celebrating: sparkling purple zeros for the rest of the night,
+            // strobing for as long as the zeros are up
             this->sparkel = true;
             this->reset = true; /* Redraw every tick so the sparkle moves */
-            special[SPECIAL_STROBE]->setIntensity(0);
+            special[SPECIAL_STROBE]->setIntensity(100);
             sprintf(message, "Showing zeros");
             overrideColor = RGBColor::PURPLE;
             for (int i = 0; i < 7; i++)

@@ -25,6 +25,16 @@
  * (see SNOWMAN_SKY_RAISE) so they move at the same speed everywhere.
  */
 #define YARD_RIGHT_X (SNOWMEN_WIDTH + SPLASH_GRID_WIDTH*4 + SKY_GRID_WIDTH*2)
+
+/* Clark's string of lights, in yard inches */
+#define LIGHT_BULB_SPACING 6
+#define LIGHT_SWAG_WIDTH 48     /* Hangs from a point this often across the yard */
+#define LIGHT_SWAG_Y 18
+#define LIGHT_SWAG_DROOP 7.5
+#define LIGHT_WRAP_TOP 42       /* Around the left snowman, from below the face */
+#define LIGHT_WRAP_SPACING 9    /* Down this much each time around */
+#define LIGHT_WRAP_HANG 3
+
 #define SNOWBALL_RADIUS 3.2     /* Inches */
 #define CANNON_BALL_RADIUS 8.0
 #define FLIGHT_STEP 2.0         /* Inches per frame */
@@ -3150,42 +3160,91 @@ void Snowmen::bananaThrow()
 }
 
 /*
- * Clark plugs in: strings of twinkle lights wrap the left snowman and
- * hang across the yard, light up one by one, then chase and twinkle.
- * The garage sign joins in.
+ * One string of lights in yard inches, from Clark's side to the bottom of
+ * the left snowman. Points are about half an inch apart. A piece that goes
+ * behind the snowman is left out, so the string is made of several runs.
+ */
+struct StringPoint
+{
+    double x;
+    double y;
+    bool newRun;    /* Comes out from behind: no wire from the point before */
+};
+
+/* Half the width of the snowman at this height (same circles as drawSnowmen) */
+static double snowmanHalfWidth(double y)
+{
+    static const int balls[][2] = {{SNOWMEN_HEIGHT-65, 10}, {SNOWMEN_HEIGHT-45, 14}, {SNOWMEN_HEIGHT-20, 20}};
+    double half = 0;
+    for (auto &ball : balls)
+    {
+        double dy = y - ball[0];
+        if (fabs(dy) < ball[1])
+            half = fmax(half, sqrt(ball[1]*ball[1] - dy*dy));
+    }
+    return half;
+}
+
+static std::vector<StringPoint> lightString()
+{
+    std::vector<StringPoint> points;
+
+    // Swags across the splash grids and the sky
+    for (double x = YARD_RIGHT_X - 1; x > SNOWMEN_WIDTH; x -= 0.5)
+    {
+        double along = fmod(x - SNOWMEN_WIDTH, LIGHT_SWAG_WIDTH) / LIGHT_SWAG_WIDTH;
+        points.push_back({x, LIGHT_SWAG_Y + LIGHT_SWAG_DROOP * sin(M_PI * along), false});
+    }
+
+    // Down to his shoulder, outside of the nose
+    double shoulderX = SNOWMEN_WIDTH/2 + snowmanHalfWidth(LIGHT_WRAP_TOP);
+    for (double t = 0; t < 1; t += 0.015)
+    {
+        double x = (1-t)*(1-t)*SNOWMEN_WIDTH + 2*t*(1-t)*(SNOWMEN_WIDTH - 4) + t*t*shoulderX;
+        double y = (1-t)*(1-t)*LIGHT_SWAG_Y + 2*t*(1-t)*LIGHT_WRAP_TOP + t*t*LIGHT_WRAP_TOP;
+        points.push_back({x, y, false});
+    }
+
+    // Around and around: across the front going down, back behind him to the
+    // right still going down. Hangs a bit in front, like it does on a tree.
+    for (double top = LIGHT_WRAP_TOP; top < SNOWMEN_HEIGHT - 6; top += LIGHT_WRAP_SPACING)
+    {
+        for (double t = 0; t <= 1; t += 0.01)
+        {
+            double y = top + t * LIGHT_WRAP_SPACING / 2;
+            double x = SNOWMEN_WIDTH/2 + snowmanHalfWidth(y) * cos(M_PI * t);
+            points.push_back({x, y + LIGHT_WRAP_HANG * sin(M_PI * t), t == 0 && top > LIGHT_WRAP_TOP});
+        }
+    }
+    return points;
+}
+
+/*
+ * Clark plugs in: one long string of lights hangs across the yard and wraps
+ * around and around the left snowman. The bulbs light up along the string
+ * from Clark's end, then the colors move along it. The garage sign joins in.
  */
 void Snowmen::twinkleLights()
 {
     strcpy(message2, "Twinkle Lights");
-    RGBColor *colors[] = {RGBColor::RED, RGBColor::GREEN, RGBColor::BLUE, RGBColor::YELLOW, RGBColor::ORANGE, RGBColor::PURPLE};
-    struct Light { GenericGrid *grid; int x; int y; int size; };
-    std::vector<Light> lights;
+    RGBColor *colors[] = {RGBColor::RED, RGBColor::GREEN, RGBColor::BLUE, RGBColor::YELLOW, RGBColor::PURPLE};
+    static RGBColor *wire = new RGBColor(0, 25, 0);
+    YardArea areas[5];
+    getYardAreas(areas);
 
-    // Around the left snowman (same circles as drawSnowmen)
-    struct { int y; int r; } balls[] = {{SNOWMEN_HEIGHT-65, 10}, {SNOWMEN_HEIGHT-45, 14}, {SNOWMEN_HEIGHT-20, 20}};
-    for (auto &ball : balls)
+    // Bulbs evenly spaced along the string
+    std::vector<StringPoint> string = lightString();
+    std::vector<StringPoint> bulbs;
+    double sinceBulb = LIGHT_BULB_SPACING;
+    for (size_t i = 0; i < string.size(); i++)
     {
-        int count = ball.r;  // More lights on the bigger balls
-        for (int i = 0; i < count; i++)
+        if (i > 0 && !string[i].newRun)
+            sinceBulb += hypot(string[i].x - string[i-1].x, string[i].y - string[i-1].y);
+        if (sinceBulb >= LIGHT_BULB_SPACING)
         {
-            double a = 2 * M_PI * i / count;
-            int x = SNOWMEN_WIDTH/2 + (int)((ball.r - 1) * cos(a));
-            int y = ball.y + (int)((ball.r - 1) * sin(a));
-            if (y < SNOWMEN_HEIGHT - 1)
-                lights.push_back({snowmen[SNOWMAN_LEFT], x, y, 1});
+            bulbs.push_back(string[i]);
+            sinceBulb = 0;
         }
-    }
-    // Hanging strings: across the splash grids and drooping along the sky
-    for (int x = 1; x < SPLASH_GRID_WIDTH; x += 3)
-    {
-        int droop = (int)(2 * sin(M_PI * x / SPLASH_GRID_WIDTH));
-        lights.push_back({splash[SNOWMAN_LEFT], x, 1 + droop, 0});
-        lights.push_back({splash[SNOWMAN_RIGHT], x, 1 + droop, 0});
-    }
-    for (int x = 1; x < SKY_GRID_WIDTH; x += 3)
-    {
-        int droop = (int)(3 * fabs(sin(M_PI * x / 24.0)));
-        lights.push_back({skyGrid, x, SKY_GRID_HEIGHT - 6 + droop, 0});
     }
 
     if (garageSign != NULL)
@@ -3193,25 +3252,40 @@ void Snowmen::twinkleLights()
         garageSign->requestHallelujah();
     }
 
-    // Light up one by one as the plug goes in, then chase and twinkle
-    int total = lights.size();
-    for (int frame = 0; frame < 70; frame++)
+    int total = bulbs.size();
+    for (int frame = 0; frame < 80; frame++)
     {
-        int lit = (frame < 20 ? (frame + 1) * total / 20 : total);
+        int lit = (frame < 25 ? (frame + 1) * total / 25 : total);
         lockSnowmen();
         redrawYard(hatStatus[SNOWMAN_RIGHT]);
-        if (frame >= 25)
+        if (frame >= 30)
         {
             skyText(who_right->signatureText, RGBColor::YELLOW);
         }
-        for (int i = 0; i < lit; i++)
+        for (auto &area : areas)
         {
-            RGBColor *c = colors[(i + frame / 3) % 6];
-            if (frame >= 20 && rand() % 12 == 0)
+            if (area.grid == snowmen[SNOWMAN_RIGHT])
+                continue;
+            int width = area.grid->getGridWidth();
+            int height = area.grid->getGridHeight();
+            for (auto &p : string)
             {
-                c = RGBColor::WHITE;  // Twinkle
+                int gx = (int)floor((p.x - area.x0) / area.density);
+                int gy = (int)floor((p.y - area.y0) / area.density);
+                if (gx >= 0 && gx < width && gy >= 0 && gy < height)
+                    area.grid->getPixal(gx, gy)->set(wire);
             }
-            lights[i].grid->drawCircle(lights[i].x, lights[i].y, lights[i].size, c);
+            for (int i = 0; i < lit; i++)
+            {
+                RGBColor *c = colors[(i + frame / 4) % 5];
+                int gx = (int)floor((bulbs[i].x - area.x0) / area.density);
+                int gy = (int)floor((bulbs[i].y - area.y0) / area.density);
+                // About the same size everywhere: 3x3 of the 1" lights, or 2 of the 2" ones
+                if (area.density == 1)
+                    fillBox(area.grid, gx - 1, gy - 1, gx + 2, gy + 2, c);
+                else
+                    fillBox(area.grid, gx, gy, gx + 1, gy + 2, c);
+            }
         }
         releaseSnowmen();
         write_data(0.08);
