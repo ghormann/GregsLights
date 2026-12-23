@@ -872,7 +872,7 @@ void GarageSign::showMilestone(int milestone)
             i++;
         }
         this->releaseGrid();
-        gridSleep(remaining > 0 ? 0.25 : 0.4);
+        gridSleep(timeInfo->untilSecondChange(remaining > 0 ? 0.25 : 0.4));
         remaining = timeInfo->getSecondsUntil() - milestone;
     }
 }
@@ -942,7 +942,7 @@ void GarageSign::showLastHour()
         }
         drawRadio(radio_left);
         this->releaseGrid();
-        gjhSleep(0.1);
+        gjhSleep(timeInfo->untilSecondChange(0.1));
     }
 }
 
@@ -1121,7 +1121,7 @@ void GarageSign::showMidnightReady()
         drawFuse(4, crackerX - 1, fuseY, 4, fuseBurnt(until));
         drawFirecracker(crackerX, fuseY, crackerWidth, crackerHeight);
         this->releaseGrid();
-        gjhSleep(0.04);
+        gjhSleep(timeInfo->untilSecondChange(0.04));
     }
 }
 
@@ -1158,7 +1158,7 @@ void GarageSign::showMidnightCount()
             drawMidnightText(color);
         }
         this->releaseGrid();
-        gjhSleep(0.03);
+        gjhSleep(timeInfo->untilSecondChange(0.03));
     }
 }
 

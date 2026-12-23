@@ -41,7 +41,6 @@ TimeInfo::TimeInfo(bool skip_time_check, bool show_new_year )
     //ctor
     this->skipTimeCheck = skip_time_check;
     this->newYears = show_new_year;
-    this->num_seconds = 0;
     this->noShow = false;
     this->debug = false;
     this->targetOverride = 0;
@@ -166,8 +165,6 @@ void TimeInfo::tick()
 {
     t_now = (time_t) now();
     tm_now = localtime(&t_now);
-    num_seconds = difftime(t_christmas, t_now);
-    num_seconds = (num_seconds < 0 ? 0 : num_seconds); // Don't go below zero
 }
 
 int TimeInfo::getHourOfDay()
@@ -191,13 +188,14 @@ int TimeInfo::getMinuteOfDay()
 
 int TimeInfo::getSecondsUntil()
 {
-    tick();
-    return num_seconds;
+    // Worked out here and not kept in tick(): every display's thread asks
+    // right when the second changes, and must not get another one's answer
+    int seconds = (int) difftime(t_christmas, (time_t) now());
+    return (seconds < 0 ? 0 : seconds); // Don't go below zero
 }
 
 int TimeInfo::getHoursUntil()
 {
-    // tick() done by getSecodnsUntil()
     double d = getSecondsUntil();
     d = d/3600;
     return (int) round(d);
@@ -341,6 +339,18 @@ time_t TimeInfo::getTimeAtSecondsUntil(int seconds)
 double TimeInfo::getSecondsUntilExact()
 {
     return t_christmas - now();
+}
+
+/*
+ * How long to sleep between frames of a countdown: this many seconds, or
+ * less if the number changes before that. Keeps every display changing
+ * at the same moment, instead of whenever its last sleep happens to end.
+ */
+double TimeInfo::untilSecondChange(double seconds)
+{
+    double t = now();
+    double left = floor(t) + 1 - t + 0.001;  // Just after it changes, never just before
+    return (left < seconds ? left : seconds);
 }
 
 /*

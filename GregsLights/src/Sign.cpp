@@ -373,6 +373,9 @@ void Sign::celebrate()
     auto since = [this]() { return -timeInfo->getSecondsUntilExact(); };
     auto celebrating = [this]() { return timeInfo->getMidnightPhase() == MIDNIGHT_CELEBRATE; };
 
+    // Take the last number down right at zero; setting up the scroll is slow
+    setDummyBackground(RGBColor::BLACK, 0, 0, SIGN_WIDTH, SIGN_HEIGHT);
+    setDisplayPosition(0, 0);
     sprintf(message, "Midnight!");
     this->sendStatus();
     while (celebrating() && since() < MIDNIGHT_ACT2_SECONDS - 3)
@@ -758,10 +761,11 @@ void Sign::run()
 
 void Sign::showCentered(RGBColor *fgColor, RGBColor *bgColor, const std::string &text)
 {
+    // Only clear the part that shows. The whole dummy board is 1.7 million
+    // lights, slow enough to put the countdown behind the clock.
+    setDummyBackground(bgColor, 0, 0, SIGN_WIDTH, SIGN_HEIGHT);
     // Draw once in the background color to measure it
-    setDummyBackground(bgColor);
     int width = writeText(bgColor, 0, 3, text);
-    setDummyBackground(bgColor);
     int x = (SIGN_WIDTH - width)/2;
     writeText(fgColor, (x < 0 ? 0 : x), 3, text);
     setDisplayPosition(0,0);
@@ -788,7 +792,7 @@ void Sign::milestoneShow(int milestone)
     while (remaining > 0)
     {
         showCentered(remaining <= 5 ? RGBColor::RED : RGBColor::WHITE, RGBColor::BLACK, std::to_string(remaining));
-        gridSleep(0.1);
+        gridSleep(timeInfo->untilSecondChange(0.1));
         remaining = timeInfo->getSecondsUntil() - milestone;
     }
 

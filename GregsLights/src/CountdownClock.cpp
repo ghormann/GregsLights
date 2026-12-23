@@ -420,9 +420,9 @@ void * update_clock(void *args)
         ptr->tick();
         /*
         Normally sleep 200ms, but if sparkel then sleep
-        25 ms
+        25 ms. Always wake up right when the second changes.
         */
-        usleep( (ptr->isSparkel() ? 25 : 200) * 1000); // 50-200ms
+        gjhSleep(TimeInfo::getInstance()->untilSecondChange(ptr->isSparkel() ? 0.025 : 0.2));
     }
 
     return NULL;

@@ -368,9 +368,10 @@ void GenericGrid::setDummyBackground(RGBColor *bgColor)
 
 void GenericGrid::setDummyBackground(RGBColor *bgColor, int xStart, int yStart, int xEnd, int yEnd)
 {
-    for (int i = xStart; i < xEnd; i++)
+    // A row at a time, the order the board is stored in, which is much faster
+    for (int j = yStart; j < yEnd; j++)
     {
-        for (int j = yStart; j < yEnd; j++)
+        for (int i = xStart; i < xEnd; i++)
         {
             getBoard(i,j)->set(bgColor);
         }
@@ -2895,7 +2896,7 @@ void GenericGrid::midnightCountdown(const MidnightLayout &layout)
         {
             return;
         }
-        gridSleep(0.04);
+        gridSleep(timeInfo->untilSecondChange(0.04));
     }
 }
 
@@ -3117,7 +3118,9 @@ void GenericGrid::showCountdownWord(int n, double frac)
     RGBColor *bg = (flash ? color : RGBColor::BLACK);
     RGBColor *fg = (flash ? RGBColor::BLACK : color);
 
-    setDummyBackground(bg);
+    // Only the part that shows (and the row below, used to measure): the
+    // whole dummy board takes long enough to put this behind the clock
+    setDummyBackground(bg, 0, 0, gridWidth, gridHeight * 2);
     int width = getTextWidth(word);
     if (width <= gridWidth)
     {
