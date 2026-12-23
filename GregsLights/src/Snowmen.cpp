@@ -3739,7 +3739,8 @@ void Snowmen::midnightShow()
         else
             countdownFrame(until, balls);
         releaseSnowmen();
-        write_data(until <= SNOWMEN_LAST_THROW_SECONDS ? MIDNIGHT_THROW_FRAME : MIDNIGHT_FRAME);
+        // Not write_data(): a character's speed must not stretch this past the second
+        gjhSleep(timeinfo->untilSecondChange(until <= SNOWMEN_LAST_THROW_SECONDS ? MIDNIGHT_THROW_FRAME : MIDNIGHT_FRAME));
     }
 
     celebrateMidnight();

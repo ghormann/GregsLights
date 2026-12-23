@@ -57,6 +57,7 @@ public:
     int getRecentMilestone(int secondsUntil, int withinSeconds);
     time_t getTimeAtSecondsUntil(int seconds);
     double getSecondsUntilExact();
+    double untilSecondChange(double seconds);
     int getSecondsPast();
     MidnightPhase getMidnightPhase();
     void setTargetIn(int seconds);
@@ -79,7 +80,6 @@ private:
     bool newYears;
     bool noShow;
     bool debug;
-    int num_seconds;
     time_t targetOverride;          /* Fake midnight for testing, 0 when not set */
     static double (*clock)();       /* Where the time comes from (the preview fakes it) */
 };
